@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const OPTIONS = preflight;
 
 export const POST = withErrorHandling(async (req) => {
-  rateLimit(req, { name: "signup", limit: 5, windowMs: 15 * 60 * 1000 });
+  await rateLimit(req, { name: "signup", limit: 5, windowMs: 15 * 60 * 1000 });
 
   const { fullName, email, password } = await parseBody(req, signupSchema);
 

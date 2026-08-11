@@ -202,13 +202,34 @@ human-readable `error.message`.
 - Unexpected errors are logged server-side and return a generic message — never
   a stack trace.
 
-### Rate limiting in production
+### Rate limiting
 
-[lib/rateLimit.ts](lib/rateLimit.ts) is an **in-memory** fixed-window limiter.
-That is correct for a single instance, but if you run more than one instance or
-deploy to a serverless platform, each instance keeps its own counters and the
-effective limit multiplies. Back it with Redis before scaling out — the call
-sites in the route handlers don't change, only the body of `rateLimit()`.
+[lib/rateLimit.ts](lib/rateLimit.ts) is a fixed-window per-IP limiter whose
+counters live in MongoDB (the `ratelimits` collection, TTL-reaped). The counter
+is shared deliberately: on a serverless platform each request may land on a
+different short-lived instance, so an in-process counter would let a caller
+reset their own budget just by being routed elsewhere.
+
+If the limiter itself errors, the request is allowed through and the failure is
+logged — an outage in the limiter shouldn't take down authentication.
+
+The IP comes from the left-most entry of `x-forwarded-for`. That's correct on
+Vercel, which overwrites the header. If you move behind a proxy that merely
+appends to it, verify the value can't be spoofed by the client.
+
+## Deploying to Vercel
+
+Set these in **Project Settings → Environment Variables** — Vercel never reads
+your local `.env.local`:
+
+`MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`, `CORS_ALLOWED_ORIGINS`
+
+In MongoDB Atlas, allow access from anywhere (`0.0.0.0/0`) under Network
+Access — Vercel's function IPs aren't fixed, so there's no narrower range to
+allowlist on the standard plans.
+
+Then point the Expo app at `https://<your-deployment>.vercel.app`.
 
 ## Layout
 

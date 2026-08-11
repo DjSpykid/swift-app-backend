@@ -16,7 +16,7 @@ export const OPTIONS = preflight;
 const INVALID_CODE = "That code isn't right. Please check it and try again.";
 
 export const POST = withErrorHandling(async (req) => {
-  rateLimit(req, { name: "verify-code", limit: 20, windowMs: 15 * 60 * 1000 });
+  await rateLimit(req, { name: "verify-code", limit: 20, windowMs: 15 * 60 * 1000 });
 
   const { email, code, purpose } = await parseBody(req, verifyCodeSchema);
 

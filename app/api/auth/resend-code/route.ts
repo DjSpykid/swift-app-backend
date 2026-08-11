@@ -13,7 +13,7 @@ export const OPTIONS = preflight;
 const SENT = { message: "Verification code sent" };
 
 export const POST = withErrorHandling(async (req) => {
-  rateLimit(req, { name: "resend-code", limit: 10, windowMs: 15 * 60 * 1000 });
+  await rateLimit(req, { name: "resend-code", limit: 10, windowMs: 15 * 60 * 1000 });
 
   const { email, purpose } = await parseBody(req, resendCodeSchema);
 

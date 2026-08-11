@@ -18,7 +18,7 @@ const DUMMY_HASH = "$2a$12$C6UzMDM.H6dfI/f/IKcEeO0iyG3HkVoTGmsHDMSuSZ0Pdb0dRk3Ii
 const GENERIC_CREDENTIALS_ERROR = "Invalid email or password";
 
 export const POST = withErrorHandling(async (req) => {
-  rateLimit(req, { name: "login", limit: 10, windowMs: 15 * 60 * 1000 });
+  await rateLimit(req, { name: "login", limit: 10, windowMs: 15 * 60 * 1000 });
 
   const { email, password } = await parseBody(req, loginSchema);
 
