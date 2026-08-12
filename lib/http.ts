@@ -10,7 +10,7 @@ export function corsHeaders(origin: string | null): Record<string, string> {
 
   return {
     "Access-Control-Allow-Origin": allowOrigin,
-    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+    "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
@@ -78,13 +78,13 @@ export async function parseBody<T>(req: Request, schema: ZodType<T>): Promise<T>
  * Wraps a route handler so thrown ApiErrors become clean JSON responses and
  * anything unexpected becomes a generic 500 (never a stack trace to the client).
  */
-export function withErrorHandling(
-  handler: (req: Request) => Promise<Response>
-): (req: Request) => Promise<Response> {
-  return async (req) => {
+export function withErrorHandling<Ctx = unknown>(
+  handler: (req: Request, ctx: Ctx) => Promise<Response>
+): (req: Request, ctx: Ctx) => Promise<Response> {
+  return async (req, ctx) => {
     const origin = req.headers.get("origin");
     try {
-      return await handler(req);
+      return await handler(req, ctx);
     } catch (err) {
       if (err instanceof ApiError) {
         return json(

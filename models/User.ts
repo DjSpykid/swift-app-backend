@@ -14,6 +14,12 @@ const userSchema = new Schema(
     // Never selected by default, so it can't leak through a stray `.find()`.
     passwordHash: { type: String, required: true, select: false },
     isVerified: { type: Boolean, default: false },
+    // Same treatment as passwordHash: a 4-digit PIN has only 10k possibilities,
+    // so leaking the hash would be worth brute-forcing offline.
+    transactionPinHash: { type: String, select: false },
+    pinAttempts: { type: Number, default: 0 },
+    pinLockedUntil: { type: Date },
+    avatarUrl: { type: String },
   },
   { timestamps: true }
 );

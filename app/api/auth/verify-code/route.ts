@@ -5,6 +5,7 @@ import { VerificationCode } from "@/models/VerificationCode";
 import { signAccessToken, signResetToken } from "@/lib/auth";
 import { MAX_ATTEMPTS } from "@/lib/codes";
 import { rateLimit } from "@/lib/rateLimit";
+import { ensureAccount } from "@/lib/ledger";
 import { verifyCodeSchema } from "@/lib/validation";
 import { ApiError, json, parseBody, preflight, withErrorHandling } from "@/lib/http";
 
@@ -71,6 +72,9 @@ export const POST = withErrorHandling(async (req) => {
       user.isVerified = true;
       await user.save();
     }
+    // Every verified user has exactly one account. Created here rather than at
+    // signup so an address that never verifies leaves nothing behind.
+    await ensureAccount(user._id);
     return json({ token: signAccessToken(user), user: publicUser(user) }, { origin });
   }
 

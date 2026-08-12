@@ -28,11 +28,16 @@ function check(name, condition, detail) {
   }
 }
 
+// Each run presents a distinct client IP so the per-IP rate limiter treats it
+// as a fresh caller — otherwise back-to-back suites exhaust each other's budget.
+const RUN_IP = `198.51.100.${Math.floor(Math.random() * 200) + 1}`;
+
 async function call(path, { method = "POST", body, token } = {}) {
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers: {
       "Content-Type": "application/json",
+      "x-forwarded-for": RUN_IP,
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
