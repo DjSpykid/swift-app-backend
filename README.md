@@ -433,6 +433,56 @@ doesn't equal the target. Re-running rebuilds only this user's data.
 
 Override with `SEED_EMAIL`, `SEED_PASSWORD`, `SEED_PIN`.
 
+## Managing test users and balances
+
+These scripts talk to MongoDB directly. **Nothing needs to be pushed, deployed,
+or even running** — they connect to whatever `MONGODB_URI` in `.env.local`
+points at, which is the same cloud cluster a deployment uses. Each one prints
+the database name it touched, so you can tell at a glance whether you were
+pointed at the database you meant.
+
+### Create a ready-to-use user
+
+```bash
+npm run user:create -- test@swiftbank.ng --fund 30000
+npm run user:create -- ada@example.com mypass123 --name "Ada Obi" --pin 4917 --fund 50000
+```
+
+Defaults: password `swiftbank123`, PIN `5382`, no funding.
+
+This marks the user verified and creates their account directly, skipping the
+email round-trip. Signing in from the app still emails a login code — 2FA is on
+for every login and this doesn't bypass that.
+
+### Add money
+
+```bash
+npm run credit -- --list                                   # everyone + balances
+npm run credit -- test@swiftbank.ng 30000
+npm run credit -- test@swiftbank.ng 1729892.50 "Opening balance"
+```
+
+Amounts are in **naira**; they're parsed as a string and converted to integer
+kobo, so `1729892.50` becomes exactly `172989250` with no floating-point drift.
+The trailing text becomes the label shown in the transaction list.
+
+There is no balance field to set — funding appends a credit entry, exactly as a
+real deposit does. Running it twice gives two deposits, not a corrupted total.
+
+### Fix a mistake
+
+```bash
+npm run credit -- test@swiftbank.ng --undo          # remove the newest entry
+npm run credit -- test@swiftbank.ng --reset --yes   # remove ALL entries → ₦0.00
+```
+
+`--reset` refuses to run without `--yes`, printing what it would delete first —
+a mistyped email would otherwise wipe a different person's history silently.
+
+A real bank never deletes a ledger row; it posts an opposing `reversal` entry so
+both the mistake and its correction stay visible. These delete outright, because
+a mistyped seed amount is noise rather than history.
+
 ## Validation
 
 Mirrors the mobile client exactly. Failures return `400` with a

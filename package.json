@@ -9,7 +9,9 @@
     "typecheck": "tsc --noEmit",
     "email:check": "node scripts/check-email.mjs",
     "seed": "node scripts/seed.mjs",
-    "smoke:money": "node scripts/smoke-money.mjs"
+    "smoke:money": "node scripts/smoke-money.mjs",
+    "credit": "node scripts/credit.mjs",
+    "user:create": "node scripts/create-user.mjs"
   },
   "keywords": [],
   "author": "",
