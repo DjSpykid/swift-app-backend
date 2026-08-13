@@ -4,6 +4,7 @@ import { topupSchema } from "@/lib/validation";
 import { MAX_TRANSFER, MIN_TRANSFER } from "@/lib/config";
 import { generateReference, publicTransactionDetail, requireAccount } from "@/lib/ledger";
 import { findByIdempotencyKey, respondWithExisting } from "@/lib/transfers";
+import { notify, topupNotification } from "@/lib/notifications";
 import { LedgerEntry } from "@/models/LedgerEntry";
 import { ApiError, json, parseBody, preflight, withErrorHandling } from "@/lib/http";
 
@@ -58,6 +59,12 @@ export const POST = withErrorHandling(async (req) => {
     status: "successful",
     idempotencyKey: body.idempotencyKey,
     occurredAt: new Date(),
+  });
+
+  await notify({
+    userId: user._id,
+    ...topupNotification(body.amountInCents),
+    relatedTransactionId: entry._id,
   });
 
   return json({ transaction: publicTransactionDetail(entry) }, { status: 201, origin });

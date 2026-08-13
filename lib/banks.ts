@@ -1,33 +1,113 @@
-/** Static list — a real deployment would pull this from the transfer provider. */
-export const BANKS = [
-  { code: "044", name: "Access Bank" },
-  { code: "023", name: "Citibank Nigeria" },
-  { code: "050", name: "Ecobank Nigeria" },
-  { code: "070", name: "Fidelity Bank" },
-  { code: "011", name: "First Bank of Nigeria" },
-  { code: "214", name: "First City Monument Bank" },
-  { code: "058", name: "GTBank" },
-  { code: "030", name: "Heritage Bank" },
-  { code: "301", name: "Jaiz Bank" },
-  { code: "082", name: "Keystone Bank" },
-  { code: "526", name: "Parallex Bank" },
-  { code: "076", name: "Polaris Bank" },
-  { code: "101", name: "Providus Bank" },
-  { code: "221", name: "Stanbic IBTC Bank" },
-  { code: "068", name: "Standard Chartered Bank" },
-  { code: "232", name: "Sterling Bank" },
-  { code: "100", name: "SunTrust Bank" },
-  { code: "032", name: "Union Bank of Nigeria" },
-  { code: "033", name: "United Bank for Africa" },
-  { code: "215", name: "Unity Bank" },
-  { code: "035", name: "Wema Bank" },
-  { code: "057", name: "Zenith Bank" },
-  { code: "999", name: "SwiftBank" },
+import { env } from "./env";
+
+/**
+ * The bank registry.
+ *
+ * Static rather than fetched: a real deployment would pull this from the
+ * transfer provider, but the list changes a few times a year and a network call
+ * on every `GET /api/banks` would be a worse trade than a redeploy.
+ *
+ * `slug` is the stable key for assets — the logo filename is derived from it, so
+ * renaming a bank's display name never breaks its image.
+ * `color` is the brand colour the client paints as a fallback circle behind the
+ * bank's initials when the logo fails to load.
+ */
+export type Bank = {
+  code: string;
+  name: string;
+  slug: string;
+  color: string;
+};
+
+/** The internal code. Transfers to it settle instantly and carry no fee. */
+export const SWIFTBANK_CODE = "SWIFT";
+
+/**
+ * `999` was the internal code before banks got slugs. Kept as an alias so
+ * ledger rows and mobile clients written against the old code keep resolving.
+ */
+const LEGACY_SWIFTBANK_CODE = "999";
+
+const REGISTRY: readonly Bank[] = [
+  // SwiftBank first — it's the one the client defaults to.
+  { code: SWIFTBANK_CODE, name: "SwiftBank", slug: "swiftbank", color: "#0B6E4F" },
+
+  // Neobanks and fintechs. Deliberately near the top: these are where most
+  // person-to-person transfers in Nigeria actually go.
+  { code: "999992", name: "Opay", slug: "opay", color: "#1DC071" },
+  { code: "999991", name: "PalmPay", slug: "palmpay", color: "#6C2BD9" },
+  { code: "50211", name: "Kuda Bank", slug: "kuda", color: "#40196D" },
+  { code: "50515", name: "Moniepoint MFB", slug: "moniepoint", color: "#0357EE" },
+
+  // Commercial banks, alphabetical.
+  { code: "044", name: "Access Bank", slug: "access", color: "#F7941D" },
+  { code: "023", name: "Citibank Nigeria", slug: "citibank", color: "#004685" },
+  { code: "050", name: "Ecobank Nigeria", slug: "ecobank", color: "#00537F" },
+  { code: "070", name: "Fidelity Bank", slug: "fidelity", color: "#00447C" },
+  { code: "011", name: "First Bank of Nigeria", slug: "firstbank", color: "#00558F" },
+  { code: "214", name: "First City Monument Bank", slug: "fcmb", color: "#711E32" },
+  { code: "058", name: "GTBank", slug: "gtbank", color: "#DD4F05" },
+  { code: "030", name: "Heritage Bank", slug: "heritage", color: "#4F9C2E" },
+  { code: "301", name: "Jaiz Bank", slug: "jaiz", color: "#00594F" },
+  { code: "082", name: "Keystone Bank", slug: "keystone", color: "#004B87" },
+  { code: "076", name: "Polaris Bank", slug: "polaris", color: "#7B2D8E" },
+  { code: "101", name: "Providus Bank", slug: "providus", color: "#B08A2E" },
+  { code: "221", name: "Stanbic IBTC Bank", slug: "stanbic", color: "#0033A1" },
+  { code: "232", name: "Sterling Bank", slug: "sterling", color: "#DB3B2C" },
+  { code: "032", name: "Union Bank of Nigeria", slug: "union", color: "#00ADEF" },
+  { code: "033", name: "United Bank for Africa", slug: "uba", color: "#D2202F" },
+  { code: "035", name: "Wema Bank", slug: "wema", color: "#71227E" },
+  { code: "057", name: "Zenith Bank", slug: "zenith", color: "#E60000" },
 ] as const;
 
-/** Internal transfers carry no fee and settle instantly. */
-export const SWIFTBANK_CODE = "999";
+/**
+ * Absolute logo URL for a slug.
+ *
+ * Built from `BANK_LOGO_BASE_URL` so the images can move — Cloudinary folder,
+ * S3 bucket, or a CDN — without touching this file. The client needs an
+ * absolute URL because a mobile app has no origin to resolve a relative one
+ * against.
+ */
+export function bankLogoUrl(slug: string): string {
+  return `${env.BANK_LOGO_BASE_URL.replace(/\/+$/, "")}/${slug}.png`;
+}
 
-export function findBank(code: string) {
-  return BANKS.find((b) => b.code === code) ?? null;
+/** The wire shape. `GET /api/banks` returns exactly this. */
+export function publicBank(bank: Bank) {
+  return {
+    code: bank.code,
+    name: bank.name,
+    slug: bank.slug,
+    logoUrl: bankLogoUrl(bank.slug),
+    color: bank.color,
+  };
+}
+
+export const BANKS: readonly Bank[] = REGISTRY;
+
+export function findBank(code: string): Bank | null {
+  const wanted = code.trim();
+  if (wanted === LEGACY_SWIFTBANK_CODE) return findBank(SWIFTBANK_CODE);
+  return REGISTRY.find((b) => b.code === wanted) ?? null;
+}
+
+/**
+ * Reverse lookup, used to backfill `bankCode` on beneficiaries saved before the
+ * field existed. Name matching is a fallback, never the primary key — display
+ * names change and codes don't.
+ */
+export function findBankByName(name: string): Bank | null {
+  const wanted = name.trim().toLowerCase();
+  return REGISTRY.find((b) => b.name.toLowerCase() === wanted) ?? null;
+}
+
+export function isInternalCode(code: string): boolean {
+  return code === SWIFTBANK_CODE || code === LEGACY_SWIFTBANK_CODE;
+}
+
+/** Logo for a stored ledger row, which only kept the code. */
+export function logoUrlForCode(code: string | null | undefined): string | null {
+  if (!code) return null;
+  const bank = findBank(code);
+  return bank ? bankLogoUrl(bank.slug) : null;
 }

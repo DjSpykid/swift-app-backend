@@ -54,15 +54,23 @@ export class ApiError extends Error {
   }
 }
 
-/** Parses + validates a JSON body, throwing an ApiError the client can display. */
-export async function parseBody<T>(req: Request, schema: ZodType<T>): Promise<T> {
-  let raw: unknown;
+/**
+ * Reads the JSON body without validating it.
+ *
+ * A request body can only be consumed once, so a handler that needs to validate
+ * in stages — the PIN before everything else, say — reads it here and runs
+ * `validate()` against the result as many times as it needs.
+ */
+export async function readJson(req: Request): Promise<unknown> {
   try {
-    raw = await req.json();
+    return await req.json();
   } catch {
     throw new ApiError("We couldn't read that request. Please try again.", 400, "INVALID_JSON");
   }
+}
 
+/** Validates an already-parsed value, throwing an ApiError the client can display. */
+export function validate<T>(raw: unknown, schema: ZodType<T>): T {
   try {
     return schema.parse(raw);
   } catch (err) {
@@ -72,6 +80,11 @@ export async function parseBody<T>(req: Request, schema: ZodType<T>): Promise<T>
     }
     throw err;
   }
+}
+
+/** Parses + validates a JSON body in one step. The common case. */
+export async function parseBody<T>(req: Request, schema: ZodType<T>): Promise<T> {
+  return validate(await readJson(req), schema);
 }
 
 /**

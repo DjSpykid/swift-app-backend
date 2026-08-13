@@ -34,10 +34,13 @@ export const User: Model<UserDoc> =
   mongoose.model<UserDoc>("User", userSchema);
 
 /** The only shape of a user any endpoint is allowed to return. */
-export function publicUser(user: Pick<UserDoc, "_id" | "fullName" | "email">) {
+export function publicUser(user: Pick<UserDoc, "_id" | "fullName" | "email" | "avatarUrl">) {
   return {
     id: user._id.toString(),
     fullName: user.fullName,
     email: user.email,
+    // Always present, null when unset — an absent key and a null one mean the
+    // same thing to a person and different things to a client decoder.
+    avatarUrl: user.avatarUrl ?? null,
   };
 }

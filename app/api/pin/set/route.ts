@@ -2,6 +2,7 @@ import { requireAuth, verifyPassword } from "@/lib/auth";
 import { rateLimit } from "@/lib/rateLimit";
 import { setPinSchema } from "@/lib/validation";
 import { hashPin, isWeakPin } from "@/lib/pin";
+import { notify, pinChangedNotification } from "@/lib/notifications";
 import { User } from "@/models/User";
 import { ApiError, json, parseBody, preflight, withErrorHandling } from "@/lib/http";
 
@@ -43,6 +44,13 @@ export const POST = withErrorHandling(async (req) => {
       $unset: { pinLockedUntil: "" },
     }
   );
+
+  /**
+   * Written even though the user just did this themselves — the point is the
+   * case where they didn't. A PIN change they don't recognise is the earliest
+   * signal someone else has their session.
+   */
+  await notify({ userId: user._id, ...pinChangedNotification });
 
   return json({ message: "Transaction PIN set" }, { origin: req.headers.get("origin") });
 });

@@ -6,6 +6,8 @@ import { Beneficiary } from "@/models/Beneficiary";
 import { LedgerEntry, type LedgerEntryDoc, type LedgerType } from "@/models/LedgerEntry";
 import { generateReference, getBalanceInKobo, publicTransactionDetail } from "./ledger";
 import { MAX_TRANSFER, MIN_TRANSFER } from "./config";
+import { feeNotification, moneyReceivedNotification, notify } from "./notifications";
+import type { NotificationType } from "@/models/Notification";
 
 /** Enforces the per-transaction floor and ceiling. Amounts are kobo. */
 export function assertWithinLimits(amountInKobo: number): void {
@@ -62,18 +64,30 @@ export async function respondWithExisting(entry: LedgerEntryDoc) {
 
 export type DebitParams = {
   accountId: mongoose.Types.ObjectId;
+  /** The account owner, so their notifications can be addressed. */
+  userId: mongoose.Types.ObjectId;
   amountInKobo: number;
   feeInKobo: number;
   type: LedgerType;
   counterpartyName: string;
   counterpartyAccountNumber?: string;
   counterpartyBankName?: string;
+  counterpartyBankCode?: string;
   narration?: string;
   idempotencyKey?: string;
   /** Set for internal transfers — the recipient's account gets the credit. */
   creditAccountId?: mongoose.Types.ObjectId;
+  /** The recipient's user id, so they get a "money received" notification. */
+  creditUserId?: mongoose.Types.ObjectId;
   /** What the recipient sees on their side of an internal transfer. */
   creditCounterpartyName?: string;
+  /**
+   * Holds the debit in `pending` for this long before it settles. Set for
+   * external transfers; omitted means the entry is successful immediately.
+   */
+  holdMs?: number;
+  /** Body text for the sender's notification. Omitted means don't write one. */
+  notification?: { title: string; body: string; type: NotificationType };
 };
 
 /**
@@ -98,6 +112,13 @@ export async function postDebitWithFee(params: DebitParams): Promise<LedgerEntry
 
       const occurredAt = new Date();
 
+      // An external transfer holds in `pending` so the client has a processing
+      // state to show. The fee moves with it — charging a settled fee against
+      // an unsettled transfer would show two different statuses for one action.
+      const pending = Boolean(params.holdMs && params.holdMs > 0);
+      const status = pending ? "pending" : "successful";
+      const settlesAt = pending ? new Date(occurredAt.getTime() + params.holdMs!) : undefined;
+
       const [debit] = await LedgerEntry.create(
         [
           {
@@ -108,8 +129,10 @@ export async function postDebitWithFee(params: DebitParams): Promise<LedgerEntry
             counterpartyName: params.counterpartyName,
             counterpartyAccountNumber: params.counterpartyAccountNumber,
             counterpartyBankName: params.counterpartyBankName,
+            counterpartyBankCode: params.counterpartyBankCode,
             reference: generateReference(),
-            status: "successful",
+            status,
+            settlesAt,
             narration: params.narration,
             idempotencyKey: params.idempotencyKey,
             occurredAt,
@@ -127,8 +150,11 @@ export async function postDebitWithFee(params: DebitParams): Promise<LedgerEntry
               amountInKobo: params.feeInKobo,
               type: "fee",
               counterpartyName: "Transfer fee",
+              counterpartyBankName: params.counterpartyBankName,
+              counterpartyBankCode: params.counterpartyBankCode,
               reference: generateReference(),
-              status: "successful",
+              status,
+              settlesAt,
               relatedEntryId: debit!._id,
               occurredAt,
             },
@@ -146,7 +172,11 @@ export async function postDebitWithFee(params: DebitParams): Promise<LedgerEntry
               amountInKobo: params.amountInKobo,
               type: params.type,
               counterpartyName: params.creditCounterpartyName ?? "Transfer received",
+              counterpartyBankName: params.counterpartyBankName,
+              counterpartyBankCode: params.counterpartyBankCode,
               reference: generateReference(),
+              // A credit only ever exists for an internal transfer, which never
+              // holds — the money is already inside SwiftBank.
               status: "successful",
               relatedEntryId: debit!._id,
               narration: params.narration,
@@ -155,6 +185,49 @@ export async function postDebitWithFee(params: DebitParams): Promise<LedgerEntry
           ],
           { session }
         );
+
+        // The recipient learns about it the moment it lands.
+        if (params.creditUserId) {
+          const received = moneyReceivedNotification(
+            params.amountInKobo,
+            params.creditCounterpartyName ?? "a SwiftBank user"
+          );
+          await notify({
+            userId: params.creditUserId,
+            ...received,
+            relatedTransactionId: debit!._id,
+            session,
+          });
+        }
+      }
+
+      /**
+       * The sender's own notifications, written inside the same session.
+       *
+       * A notification claiming money moved when the transaction rolled back is
+       * worse than no notification at all — it sends someone to support over a
+       * transfer that never happened. Tying them to the session means they can
+       * only exist if the money actually moved.
+       *
+       * For a held transfer the caller passes no notification here; the
+       * settlement sweep writes it when the transfer actually completes.
+       */
+      if (params.notification) {
+        await notify({
+          userId: params.userId,
+          ...params.notification,
+          relatedTransactionId: debit!._id,
+          session,
+        });
+      }
+
+      if (params.feeInKobo > 0) {
+        await notify({
+          userId: params.userId,
+          ...feeNotification(params.feeInKobo),
+          relatedTransactionId: debit!._id,
+          session,
+        });
       }
 
       created = debit!;
@@ -174,17 +247,33 @@ export async function postDebitWithFee(params: DebitParams): Promise<LedgerEntry
   }
 }
 
-/** Records the recipient so they show up in the "recent" list next time. */
+/**
+ * Records the recipient so they show up in the "recent" list next time.
+ *
+ * `bankCode` is written on every successful transfer, which also backfills it
+ * onto rows saved before the field existed — the client sends it straight back
+ * when paying the same person again, and an empty value fails bank validation.
+ */
 export async function upsertBeneficiary(
   userId: mongoose.Types.ObjectId,
   name: string,
   accountNumber: string,
-  bankName: string
+  bankName: string,
+  bankCode: string,
+  avatarUrl?: string | null
 ): Promise<void> {
   try {
     await Beneficiary.updateOne(
       { userId, accountNumber, bankName },
-      { $set: { name, lastUsedAt: new Date() }, $setOnInsert: { userId, accountNumber, bankName } },
+      {
+        $set: {
+          name,
+          bankCode,
+          lastUsedAt: new Date(),
+          ...(avatarUrl !== undefined ? { avatarUrl } : {}),
+        },
+        $setOnInsert: { userId, accountNumber, bankName },
+      },
       { upsert: true }
     );
   } catch (err) {

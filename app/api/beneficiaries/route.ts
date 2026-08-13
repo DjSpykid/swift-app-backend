@@ -2,7 +2,8 @@ import { requireAuth } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
 import { beneficiarySchema } from "@/lib/validation";
 import { Beneficiary, publicBeneficiary } from "@/models/Beneficiary";
-import { json, parseBody, preflight, withErrorHandling } from "@/lib/http";
+import { findBank, findBankByName } from "@/lib/banks";
+import { ApiError, json, parseBody, preflight, withErrorHandling } from "@/lib/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,7 +24,19 @@ export const GET = withErrorHandling(async (req) => {
 
 export const POST = withErrorHandling(async (req) => {
   const user = await requireAuth(req);
-  const { name, accountNumber, bankName } = await parseBody(req, beneficiarySchema);
+  const body = await parseBody(req, beneficiarySchema);
+  const { name, accountNumber, bankName } = body;
+
+  /**
+   * The code is what a transfer actually needs — the name is for display. A
+   * client that sends only a name gets the code resolved here, so a beneficiary
+   * can never be stored without one and then fail bank validation on the
+   * transfer that uses it.
+   */
+  const bank = (body.bankCode && findBank(body.bankCode)) || findBankByName(bankName);
+  if (!bank) {
+    throw new ApiError("We don't recognise that bank. Please pick another.", 404, "BANK_NOT_FOUND");
+  }
 
   await connectDB();
 
@@ -33,8 +46,11 @@ export const POST = withErrorHandling(async (req) => {
    * do, not a mistake worth an error message.
    */
   const beneficiary = await Beneficiary.findOneAndUpdate(
-    { userId: user._id, accountNumber, bankName },
-    { $set: { name, lastUsedAt: new Date() }, $setOnInsert: { userId: user._id, accountNumber, bankName } },
+    { userId: user._id, accountNumber, bankName: bank.name },
+    {
+      $set: { name, bankCode: bank.code, lastUsedAt: new Date() },
+      $setOnInsert: { userId: user._id, accountNumber, bankName: bank.name },
+    },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
 

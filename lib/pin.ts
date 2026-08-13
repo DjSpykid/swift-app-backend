@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { User, type UserDocument } from "@/models/User";
 import { ApiError } from "./http";
 import { PIN_LENGTH, PIN_LOCK_MINUTES, PIN_MAX_ATTEMPTS } from "./config";
+import { notify, pinLockedNotification } from "./notifications";
 
 const BCRYPT_ROUNDS = 12;
 
@@ -77,6 +78,10 @@ export async function verifyPin(user: UserDocument, pin: string): Promise<void> 
         { _id: withHash._id },
         { $set: { pinAttempts: attempts, pinLockedUntil: lockedUntil } }
       );
+      // Three wrong PINs is the clearest sign of someone else holding the
+      // phone, so it's worth telling the owner even though they may be the one
+      // who mistyped.
+      await notify({ userId: withHash._id, ...pinLockedNotification(lockedUntil) });
       throw lockedError(lockedUntil);
     }
 

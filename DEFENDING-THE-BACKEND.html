@@ -1,0 +1,1023 @@
+<title>Defending SwiftBank</title>
+<style>
+  :root {
+    --paper:        #F7F5F0;
+    --surface:      #FFFFFF;
+    --surface-sunk: #EFECE4;
+    --ink:          #1B211F;
+    --ink-soft:     #4E5754;
+    --ink-faint:    #7C8582;
+    --rule:         #DCD8CE;
+    --rule-soft:    #E8E4DB;
+    --accent:       #0B6E4F;
+    --accent-soft:  #E0EDE7;
+    --accent-ink:   #08543C;
+    --warn:         #8A5A0B;
+    --warn-soft:    #F6EBD6;
+    --crit:         #9B3226;
+    --crit-soft:    #F7E3DF;
+    --code-bg:      #F1EEE7;
+    --code-ink:     #2A3330;
+
+    --display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --body: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:        #101614;
+      --surface:      #171F1C;
+      --surface-sunk: #0B100F;
+      --ink:          #E7EAE7;
+      --ink-soft:     #A6B0AC;
+      --ink-faint:    #76817D;
+      --rule:         #2A3532;
+      --rule-soft:    #212B28;
+      --accent:       #4FBF92;
+      --accent-soft:  #163026;
+      --accent-ink:   #7FD6B1;
+      --warn:         #D6A254;
+      --warn-soft:    #2E2415;
+      --crit:         #E58374;
+      --crit-soft:    #331D19;
+      --code-bg:      #0C1211;
+      --code-ink:     #C9D2CE;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper:        #101614;
+    --surface:      #171F1C;
+    --surface-sunk: #0B100F;
+    --ink:          #E7EAE7;
+    --ink-soft:     #A6B0AC;
+    --ink-faint:    #76817D;
+    --rule:         #2A3532;
+    --rule-soft:    #212B28;
+    --accent:       #4FBF92;
+    --accent-soft:  #163026;
+    --accent-ink:   #7FD6B1;
+    --warn:         #D6A254;
+    --warn-soft:    #2E2415;
+    --crit:         #E58374;
+    --crit-soft:    #331D19;
+    --code-bg:      #0C1211;
+    --code-ink:     #C9D2CE;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--body);
+    font-size: 16.5px;
+    line-height: 1.62;
+    margin: 0;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 28px 120px;
+    display: grid;
+    grid-template-columns: 210px minmax(0, 1fr);
+    gap: 56px;
+    align-items: start;
+  }
+
+  /* ---------- masthead ---------- */
+  .masthead {
+    grid-column: 1 / -1;
+    padding: 76px 0 34px;
+    border-bottom: 2px solid var(--ink);
+  }
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 18px;
+  }
+  .masthead h1 {
+    font-family: var(--display);
+    font-weight: 400;
+    font-size: clamp(40px, 6.5vw, 68px);
+    line-height: 1.02;
+    letter-spacing: -0.015em;
+    margin: 0 0 20px;
+    text-wrap: balance;
+  }
+  .standfirst {
+    font-family: var(--display);
+    font-size: clamp(18px, 2.2vw, 21px);
+    line-height: 1.5;
+    color: var(--ink-soft);
+    max-width: 60ch;
+    margin: 0;
+  }
+
+  /* ---------- nav rail ---------- */
+  nav {
+    position: sticky;
+    top: 32px;
+    font-size: 13.5px;
+    padding-top: 48px;
+  }
+  nav .nav-title {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--rule);
+    margin-bottom: 12px;
+  }
+  nav ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+  nav a {
+    color: var(--ink-soft);
+    text-decoration: none;
+    display: block;
+    padding: 5px 0;
+    border-bottom: 1px solid transparent;
+  }
+  nav a:hover { color: var(--accent); }
+  nav a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  /* ---------- article ---------- */
+  article { padding-top: 48px; min-width: 0; }
+
+  section { padding-bottom: 20px; }
+  section + section { margin-top: 60px; }
+
+  h2 {
+    font-family: var(--display);
+    font-weight: 400;
+    font-size: clamp(27px, 3.4vw, 36px);
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    margin: 0 0 8px;
+    text-wrap: balance;
+  }
+  .kicker {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 10px;
+  }
+  h3 {
+    font-family: var(--body);
+    font-weight: 650;
+    font-size: 17px;
+    letter-spacing: -0.005em;
+    margin: 34px 0 8px;
+  }
+  h4 {
+    font-family: var(--body);
+    font-weight: 650;
+    font-size: 15px;
+    margin: 22px 0 6px;
+  }
+  p { margin: 0 0 14px; max-width: 68ch; }
+  ul, ol.plain { margin: 0 0 14px; padding-left: 20px; max-width: 68ch; }
+  li { margin-bottom: 7px; }
+  strong { font-weight: 650; }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.855em;
+    background: var(--code-bg);
+    color: var(--code-ink);
+    padding: 1.5px 5px;
+    border-radius: 3px;
+    border: 1px solid var(--rule-soft);
+  }
+  pre {
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.62;
+    background: var(--code-bg);
+    color: var(--code-ink);
+    border: 1px solid var(--rule);
+    border-left: 3px solid var(--accent);
+    padding: 16px 18px;
+    overflow-x: auto;
+    margin: 0 0 16px;
+  }
+  pre code { background: none; border: none; padding: 0; font-size: inherit; color: inherit; }
+
+  .file {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--ink-faint);
+    letter-spacing: 0.02em;
+    margin: 0 0 5px;
+  }
+
+  /* ---------- flow steps: a real sequence, so numbered ---------- */
+  .flow { display: flex; flex-direction: column; gap: 0; margin: 22px 0 24px; max-width: 72ch; }
+  .step {
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1fr);
+    gap: 18px;
+    padding: 18px 0;
+    border-top: 1px solid var(--rule-soft);
+  }
+  .step:last-child { border-bottom: 1px solid var(--rule-soft); }
+  .step-n {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent);
+    padding-top: 3px;
+    letter-spacing: 0.05em;
+  }
+  .step-b h4 { margin: 0 0 4px; }
+  .step-b p { margin: 0 0 6px; }
+  .step-b p:last-child { margin-bottom: 0; }
+
+  /* ---------- callouts ---------- */
+  .note {
+    border: 1px solid var(--rule);
+    border-left: 3px solid var(--accent);
+    background: var(--surface);
+    padding: 15px 18px;
+    margin: 0 0 18px;
+    max-width: 70ch;
+  }
+  .note.warn { border-left-color: var(--warn); background: var(--warn-soft); }
+  .note.crit { border-left-color: var(--crit); background: var(--crit-soft); }
+  .note .lab {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--accent);
+    display: block;
+    margin-bottom: 6px;
+  }
+  .note.warn .lab { color: var(--warn); }
+  .note.crit .lab { color: var(--crit); }
+  .note p:last-child { margin-bottom: 0; }
+
+  /* ---------- Q&A ---------- */
+  .qa { border-top: 1px solid var(--ink); margin-top: 22px; }
+  .q {
+    border-bottom: 1px solid var(--rule);
+    padding: 20px 0;
+  }
+  .q > .ques {
+    font-family: var(--display);
+    font-size: 20px;
+    line-height: 1.35;
+    margin: 0 0 12px;
+    text-wrap: balance;
+    max-width: 62ch;
+  }
+  .ans { border-left: 2px solid var(--accent-soft); padding-left: 18px; }
+  .ans p:last-child { margin-bottom: 0; }
+  .say {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    display: block;
+    margin-bottom: 7px;
+  }
+
+  /* ---------- tables ---------- */
+  .tw { overflow-x: auto; margin: 0 0 20px; border: 1px solid var(--rule); }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; background: var(--surface); }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--rule-soft); vertical-align: top; }
+  th {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    background: var(--surface-sunk);
+    white-space: nowrap;
+  }
+  tr:last-child td { border-bottom: none; }
+  td code { font-size: 12.5px; white-space: nowrap; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .pill {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    padding: 2px 7px;
+    border-radius: 2px;
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    white-space: nowrap;
+  }
+  .pill.open { background: var(--warn-soft); color: var(--warn); }
+
+  hr.rule { border: none; border-top: 1px solid var(--rule); margin: 44px 0; }
+
+  @media (max-width: 860px) {
+    .wrap { grid-template-columns: 1fr; gap: 0; padding: 0 20px 90px; }
+    nav { position: static; padding-top: 36px; }
+    nav ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 18px; }
+    article { padding-top: 20px; }
+    .masthead { padding-top: 52px; }
+  }
+</style>
+
+<div class="wrap">
+
+  <header class="masthead">
+    <p class="eyebrow">SwiftBank API &nbsp;·&nbsp; Next.js 16 &nbsp;·&nbsp; MongoDB</p>
+    <h1>Defending SwiftBank</h1>
+    <p class="standfirst">Everything in this backend, explained in the order someone will ask you about it — what each piece does, why it was built that way, and what to say when the question gets hard.</p>
+  </header>
+
+  <nav>
+    <div class="nav-title">Contents</div>
+    <ol>
+      <li><a href="#pitch">The 60-second pitch</a></li>
+      <li><a href="#shape">Shape of the code</a></li>
+      <li><a href="#request">Life of a request</a></li>
+      <li><a href="#auth">Authentication</a></li>
+      <li><a href="#money">The money model</a></li>
+      <li><a href="#transfer">A transfer, step by step</a></li>
+      <li><a href="#pin">The transaction PIN</a></li>
+      <li><a href="#ratelimit">Rate limiting</a></li>
+      <li><a href="#endpoints">Endpoint reference</a></li>
+      <li><a href="#qa">Hard questions</a></li>
+      <li><a href="#honest">Known limits</a></li>
+      <li><a href="#cram">Night-before cram sheet</a></li>
+    </ol>
+  </nav>
+
+  <article>
+
+    <!-- ================= PITCH ================= -->
+    <section id="pitch">
+      <p class="kicker">Start here</p>
+      <h2>The 60-second pitch</h2>
+      <p>If someone says <em>"tell me about your backend"</em>, this is the answer. Learn this paragraph properly — most of the time it's the only thing you'll need.</p>
+
+      <div class="note">
+        <span class="lab">Say this</span>
+        <p>"It's a REST API for a mobile banking app, built with Next.js App Router route handlers on Node, with MongoDB through Mongoose. There are three layers: <strong>route handlers</strong> that only validate input and shape output, a <strong>lib layer</strong> that holds all the business logic, and <strong>models</strong> that define the data.</p>
+        <p>Two decisions drive most of the design. First, <strong>authentication is two-factor by default</strong> — a correct password doesn't get you a token, it gets you a 6-digit code by email, and only that code returns a JWT. Second, <strong>balances are never stored</strong> — they're derived by summing an append-only ledger, so the balance can never drift out of sync with the transactions that produced it.</p>
+        <p>Money is stored as integers in kobo, never floats. Every money-moving endpoint requires a transaction PIN, takes an idempotency key so a retry can't double-spend, and writes the debit, fee and credit inside a single MongoDB transaction."</p>
+      </div>
+
+      <p>That paragraph contains five claims a good examiner will pull on: two-factor login, derived balances, integer money, idempotency, and atomicity. Each one has its own section below.</p>
+    </section>
+
+    <!-- ================= SHAPE ================= -->
+    <section id="shape">
+      <p class="kicker">Orientation</p>
+      <h2>The shape of the code</h2>
+      <p>There are only three kinds of file in this project. If you can say which layer a file belongs to, you can explain it.</p>
+
+      <div class="tw">
+        <table>
+          <thead>
+            <tr><th>Layer</th><th>Where</th><th>Job</th><th>Rule it follows</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Routes</strong></td>
+              <td><code>app/api/**/route.ts</code></td>
+              <td>Receive HTTP, validate, call lib, return JSON</td>
+              <td>Thin. No business rules live here.</td>
+            </tr>
+            <tr>
+              <td><strong>Lib</strong></td>
+              <td><code>lib/*.ts</code></td>
+              <td>All the actual logic — auth, ledger, PIN, limits</td>
+              <td>Knows nothing about HTTP status codes except through <code>ApiError</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Models</strong></td>
+              <td><code>models/*.ts</code></td>
+              <td>Mongoose schemas, indexes, and public shapes</td>
+              <td>Each exports a <code>publicX()</code> — the only shape allowed out.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>The lib files, one line each</h3>
+      <div class="tw">
+        <table>
+          <thead><tr><th>File</th><th>What it owns</th></tr></thead>
+          <tbody>
+            <tr><td><code>db.ts</code></td><td>The MongoDB connection, cached on <code>globalThis</code> so hot reload and serverless reuse don't open a new pool each time.</td></tr>
+            <tr><td><code>env.ts</code></td><td>Environment variables behind getters, so a missing <code>JWT_SECRET</code> throws when used, not at import.</td></tr>
+            <tr><td><code>http.ts</code></td><td><code>ApiError</code>, the <code>withErrorHandling</code> wrapper, JSON helpers, CORS, and body parsing.</td></tr>
+            <tr><td><code>validation.ts</code></td><td>Every Zod schema. One place to see what any endpoint will accept.</td></tr>
+            <tr><td><code>auth.ts</code></td><td>Password hashing, JWT signing, and <code>requireAuth</code> / <code>requireResetAuth</code>.</td></tr>
+            <tr><td><code>codes.ts</code></td><td>Generating, storing, expiring and retiring the 6-digit email codes.</td></tr>
+            <tr><td><code>pin.ts</code></td><td>PIN hashing, weak-PIN rejection, attempt counting and lockout.</td></tr>
+            <tr><td><code>ledger.ts</code></td><td>Account creation, and the balance aggregation. The heart of the money model.</td></tr>
+            <tr><td><code>transfers.ts</code></td><td>Limits, sufficiency checks, idempotency lookup, and the atomic debit+fee+credit write.</td></tr>
+            <tr><td><code>rateLimit.ts</code></td><td>Per-IP fixed-window counters kept in MongoDB.</td></tr>
+            <tr><td><code>config.ts</code></td><td>The money constants: min, max, fee, PIN rules. One source of truth.</td></tr>
+            <tr><td><code>banks.ts</code> / <code>simulation.ts</code> / <code>email.ts</code></td><td>The bank list, the fake external-provider layer, and email delivery.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note">
+        <span class="lab">Question you will get</span>
+        <p><em>"Why is the logic in <code>lib/</code> and not in the routes?"</em> — Because two different endpoints need the same rules. Transfers and bill payments both debit money with a fee, both need PIN verification, both need idempotency. Putting that in <code>lib/transfers.ts</code> means there is exactly one implementation of "move money", and a bug fixed there is fixed everywhere.</p>
+      </div>
+    </section>
+
+    <!-- ================= REQUEST ================= -->
+    <section id="request">
+      <p class="kicker">The spine</p>
+      <h2>Life of a request</h2>
+      <p>Every protected endpoint runs the same sequence. Once you know this order, you can read any route file in the project — they all look like this, and the order is deliberate.</p>
+
+      <div class="flow">
+        <div class="step">
+          <div class="step-n">01</div>
+          <div class="step-b">
+            <h4>The error wrapper goes on</h4>
+            <p><code>withErrorHandling</code> wraps the handler. Anything thrown inside becomes clean JSON. An <code>ApiError</code> becomes its own status and message; anything unexpected becomes a generic 500, and the real error only goes to the server log.</p>
+            <p><strong>Why:</strong> a stack trace in an API response tells an attacker your file paths, library versions and query shapes.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-n">02</div>
+          <div class="step-b">
+            <h4>Identity — <code>requireAuth(req)</code></h4>
+            <p>Reads the <code>Authorization: Bearer</code> header, verifies the JWT signature, checks the token's <code>typ</code> is <code>"access"</code>, then loads the user from the database. Returns the user document or throws 401.</p>
+            <p><strong>Why load the user?</strong> So a token for a deleted account stops working immediately, rather than staying valid for its full 30 days.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-n">03</div>
+          <div class="step-b">
+            <h4>Rate limit</h4>
+            <p><code>rateLimit(req, { name, limit, windowMs })</code>. Each endpoint has its own named budget, so hammering login can't lock you out of transfers.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-n">04</div>
+          <div class="step-b">
+            <h4>Validate — <code>parseBody(req, schema)</code></h4>
+            <p>The raw JSON is parsed against a Zod schema. Anything not in the schema is dropped, anything malformed throws a 400 carrying the first human-readable message.</p>
+            <p><strong>Why Zod and not manual checks:</strong> the schema is both validation and TypeScript type. After <code>parseBody</code>, the body is typed and trusted — there's no path where an unvalidated field reaches the logic.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-n">05</div>
+          <div class="step-b">
+            <h4>Business logic</h4>
+            <p>The route calls into <code>lib/</code>. For money endpoints this is: verify PIN → check idempotency → check limits → check balance → write the ledger entries.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-n">06</div>
+          <div class="step-b">
+            <h4>Shape the response</h4>
+            <p>Never return a raw database document. <code>publicUser()</code>, <code>publicAccount()</code>, <code>publicTransaction()</code> decide exactly which fields leave the server.</p>
+            <p><strong>Why:</strong> it's the difference between adding a field to a schema and accidentally publishing it. The whitelist is explicit.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= AUTH ================= -->
+    <section id="auth">
+      <p class="kicker">The part they always ask about</p>
+      <h2>Authentication</h2>
+
+      <p>The single most important thing to understand: <strong>logging in with the right password does not log you in.</strong> It sends you a code. This is two-factor authentication by email, and it's mandatory, not optional.</p>
+
+      <h3>Sign up</h3>
+      <p><code>POST /api/auth/signup</code> → takes name, email, password.</p>
+      <ul>
+        <li>Rejects duplicate emails <em>twice</em> — once with a <code>findOne</code> check, and again by catching MongoDB error <code>11000</code> from the unique index. The <code>findOne</code> is for a nice error message; <strong>the unique index is the actual guarantee</strong>, because two simultaneous signups can both pass the <code>findOne</code>.</li>
+        <li>Hashes the password with <strong>bcrypt at 12 rounds</strong>, then stores it in a field marked <code>select: false</code> — so a stray <code>User.find()</code> anywhere in the codebase cannot leak hashes.</li>
+        <li>Creates the user as <code>isVerified: false</code> and emails a code. <strong>No token is returned.</strong></li>
+      </ul>
+
+      <h3>Log in</h3>
+      <p><code>POST /api/auth/login</code> → takes email and password, returns <em>"Verification code sent"</em> and nothing else.</p>
+      <p class="file">app/api/auth/login/route.ts</p>
+      <pre><code>const user = await User.findOne({ email }).select("+passwordHash");
+const ok = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
+
+if (!user || !ok) {
+  throw new ApiError(GENERIC_CREDENTIALS_ERROR, 401, "INVALID_CREDENTIALS");
+}</code></pre>
+      <p>Three defences are packed into those four lines, and each is worth naming out loud:</p>
+      <ul>
+        <li><strong><code>DUMMY_HASH</code>.</strong> If no user is found, bcrypt still runs against a pre-computed hash of a random string. Without it, a missing account returns in ~1ms and a real account takes ~100ms — and that timing difference alone lets an attacker enumerate which emails have accounts.</li>
+        <li><strong>One generic message.</strong> "Invalid email or password" for both cases. Never "no account with that email".</li>
+        <li><strong>The password alone is not enough.</strong> Even a correct password only triggers an email code.</li>
+      </ul>
+
+      <h3>Verify the code — where the token is actually issued</h3>
+      <p><code>POST /api/auth/verify-code</code> → email, 6-digit code, and a purpose of <code>"login"</code> or <code>"reset"</code>.</p>
+      <ul>
+        <li>The code is generated with <code>crypto.randomInt(0, 1_000_000)</code> — cryptographically random, and uniform because there's no modulo involved.</li>
+        <li><strong>Only the bcrypt hash of the code is stored.</strong> Someone with read access to the database still cannot read anyone's live login code.</li>
+        <li>Issuing a new code retires every older live code for that email and purpose, so only the most recent one works.</li>
+        <li>The attempt counter increments <em>before</em> the comparison, so abandoning a request still burns a try. Six attempts kills the code.</li>
+        <li>Codes expire after 10 minutes, enforced two ways: a MongoDB TTL index reaps them, and every read also checks <code>expiresAt</code> explicitly — because the TTL reaper only runs about once a minute.</li>
+        <li>On success with purpose <code>login</code>: the user is marked verified, <code>ensureAccount()</code> creates their bank account if it doesn't exist, and a JWT is returned.</li>
+      </ul>
+
+      <div class="note">
+        <span class="lab">A detail worth volunteering</span>
+        <p>The bank account is created here, at first successful verification — <strong>not</strong> at signup. Reason: an email address that never verifies should not leave an account number behind. Anyone can type a stranger's email into a signup form.</p>
+      </div>
+
+      <h3>The two token types</h3>
+      <p>Both are JWTs signed with the same secret, and both carry a <code>typ</code> field that is checked on every verification:</p>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Token</th><th><code>typ</code></th><th>Lifetime</th><th>Can do</th></tr></thead>
+          <tbody>
+            <tr><td>Access</td><td><code>"access"</code></td><td class="num">30 days</td><td>Everything the user can do</td></tr>
+            <tr><td>Reset</td><td><code>"reset"</code></td><td class="num">15 minutes</td><td>Set a new password. Nothing else.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>This is the point of the <code>typ</code> field, and it's a strong thing to say unprompted:</p>
+      <div class="note">
+        <span class="lab">Say this</span>
+        <p>"Both tokens are signed with the same secret, so signature verification alone can't tell them apart. Without the <code>typ</code> check, a 15-minute reset token — which you get from an email code, before proving you know the password — would be accepted as a full access token and could move money. The <code>typ</code> comparison in <code>verify()</code> is what keeps a single-purpose token single-purpose."</p>
+      </div>
+
+      <h3>Forgot password</h3>
+      <p><code>POST /api/auth/forgot-password</code> <strong>always returns 200 with the same message</strong>, whether or not the email exists.</p>
+      <p>Note the subtle part: when the account exists but is inside its 30-second resend cooldown, it silently skips sending rather than returning a 429. If it returned a 429 there, the different status code would itself reveal that the account exists — which is exactly what the endpoint is designed to hide.</p>
+
+      <h3>Reset password</h3>
+      <p><code>POST /api/auth/reset-password</code> requires the reset token, sets the new hash, then calls <code>invalidateCodes()</code> so nothing outstanding survives a password change.</p>
+
+      <h3>The full journey, end to end</h3>
+      <pre><code>signup ──► code emailed ──► verify-code (purpose: login) ──► JWT
+login  ──► code emailed ──► verify-code (purpose: login) ──► JWT
+
+forgot-password ──► code emailed ──► verify-code (purpose: reset)
+                                          └──► reset token (15 min)
+                                                    └──► reset-password</code></pre>
+    </section>
+
+    <!-- ================= MONEY ================= -->
+    <section id="money">
+      <p class="kicker">The strongest part of the design</p>
+      <h2>The money model</h2>
+
+      <p>Three rules govern everything financial in this codebase. If you can state and justify these three, you can defend the whole money layer.</p>
+
+      <h3>Rule 1 — Money is an integer number of kobo</h3>
+      <p>₦100 is stored as <code>10_000</code>. There is no decimal anywhere near a balance.</p>
+      <p><strong>Why:</strong> floating-point numbers cannot represent most decimal fractions exactly — <code>0.1 + 0.2</code> is <code>0.30000000000000004</code> in JavaScript. Over thousands of transactions, that drift becomes real money that doesn't reconcile. Integers of the smallest unit make every arithmetic operation exact.</p>
+      <p>It's enforced in <strong>two places</strong> — Zod's <code>.int()</code> on the way in, and a Mongoose validator using <code>Number.isInteger</code> on the way to the database. Belt and braces, because a fractional value in the ledger is unrecoverable.</p>
+
+      <h3>Rule 2 — The ledger is append-only</h3>
+      <p>A <code>LedgerEntry</code> is never updated and never deleted. To undo something, you write a compensating <code>reversal</code> entry that points back at the original through <code>relatedEntryId</code>.</p>
+      <p><strong>Why:</strong> auditability. You can always replay the full history of how a balance came to be. If you edited entries in place, the question "why is this balance what it is?" would have no answer.</p>
+      <p>A related detail: <code>amountInKobo</code> is <strong>always positive</strong>, and <code>direction</code> (<code>"credit"</code> / <code>"debit"</code>) carries the sign. Storing signed amounts means one missing <code>Math.abs()</code> anywhere silently converts a debit into a credit.</p>
+
+      <h3>Rule 3 — The balance is derived, never stored</h3>
+      <p>The <code>Account</code> model has <strong>no balance field</strong>. Balance is computed by aggregating the ledger every time it's needed.</p>
+      <p class="file">lib/ledger.ts — getBalanceInKobo</p>
+      <pre><code>$match: {
+  accountId,
+  $or: [
+    { status: "successful" },
+    { status: "pending", direction: "debit" },
+  ],
+}
+// then sum: credits add, debits subtract</code></pre>
+
+      <div class="note">
+        <span class="lab">Say this</span>
+        <p>"A stored balance is the classic banking bug. You have two sources of truth — the number in the account row and the entries that produced it — and if a request dies between writing the entry and incrementing the balance, they disagree and nothing tells you which one is right. Deriving it means there is only ever one source of truth."</p>
+      </div>
+
+      <h4>The asymmetry in that <code>$match</code> — a favourite exam question</h4>
+      <p>Look carefully: <strong>pending debits are counted, pending credits are not.</strong> That looks like a bug. It isn't:</p>
+      <ul>
+        <li>A <strong>pending debit</strong> is money already committed. If you didn't subtract it, the user could spend it a second time while it settles.</li>
+        <li>A <strong>pending credit</strong> is money that hasn't landed. Counting it would let someone spend funds that might never arrive.</li>
+      </ul>
+      <p>Both halves lean the same way — <em>toward showing less money, never more.</em> That's the correct direction to be wrong in when handling money.</p>
+    </section>
+
+    <!-- ================= TRANSFER ================= -->
+    <section id="transfer">
+      <p class="kicker">Walkthrough</p>
+      <h2>A transfer, step by step</h2>
+      <p>This is the endpoint you're most likely to be asked to narrate. The order of these checks is the whole answer — and it is deliberate, not incidental.</p>
+
+      <div class="flow">
+        <div class="step">
+          <div class="step-n">01</div>
+          <div class="step-b">
+            <h4>PIN first</h4>
+            <p><code>await verifyPin(user, body.pin)</code> runs before anything else touches the ledger or looks up the recipient.</p>
+            <p><strong>Why first:</strong> a wrong PIN must not reveal anything. If the recipient lookup ran first, someone with a stolen phone could confirm whether an account number exists, or infer the balance from an "insufficient funds" error — all without knowing the PIN.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-n">02</div>
+          <div class="step-b">
+            <h4>Idempotency check</h4>
+            <p>The client sends an <code>idempotencyKey</code> — one key per user intent, generated when they tap Send. If a ledger entry already exists with that key, the original result is returned and no money moves.</p>
+            <p><strong>Why:</strong> mobile networks drop responses. The user taps Send, the money moves, the response is lost, the app retries. Without this key, that's a double transfer.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-n">03</div>
+          <div class="step-b">
+            <h4>Recipient and bank resolution</h4>
+            <p>The bank code is looked up; a SwiftBank code (<code>999</code>) with no matching account is a 404. Sending to your own account is a 422, and so is sending to a frozen one.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-n">04</div>
+          <div class="step-b">
+            <h4>Limits, fee and balance — all computed server-side</h4>
+            <p>Minimum ₦100, maximum ₦1,000,000. Fee is ₦25 on external transfers, zero internally — decided by <code>calculateFee()</code> and <strong>never read from the request</strong>.</p>
+            <p><strong>Why:</strong> the client sends intent, the server decides truth. If the fee came from the request body, a modified client would send <code>fee: 0</code>.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-n">05</div>
+          <div class="step-b">
+            <h4>The atomic write</h4>
+            <p><code>postDebitWithFee()</code> opens a MongoDB session and writes the debit, the fee entry, and the recipient's credit inside <code>session.withTransaction()</code>.</p>
+            <p><strong>Why a transaction:</strong> a debit that commits without its paired credit destroys money; a credit without its debit creates money. All three must land together or not at all.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-n">06</div>
+          <div class="step-b">
+            <h4>Save the beneficiary — after, and failure-tolerant</h4>
+            <p><code>upsertBeneficiary()</code> runs last and swallows its own errors into a log line.</p>
+            <p><strong>Why:</strong> the money has already moved. A failure saving a convenience record must never surface to the user as a failed transfer.</p>
+          </div>
+        </div>
+      </div>
+
+      <h3>Two things inside step 5 worth knowing</h3>
+
+      <h4>The balance is re-checked inside the transaction</h4>
+      <p>The route already checked the balance in step 4, and <code>postDebitWithFee</code> checks it <em>again</em> inside the session. That isn't redundant — it closes a race where two concurrent transfers each see a sufficient balance before either has written.</p>
+
+      <h4>Idempotency is enforced by an index, not by the check</h4>
+      <p class="file">models/LedgerEntry.ts</p>
+      <pre><code>ledgerEntrySchema.index(
+  { accountId: 1, idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: "string" } } }
+);</code></pre>
+      <p>Two simultaneous retries can both pass the <code>findOne</code> in step 2. The unique index is what actually stops the second one — it fails with error <code>11000</code>, which <code>postDebitWithFee</code> catches and turns into "return the original entry".</p>
+      <p><strong>Why <em>partial</em> and not sparse:</strong> the index only covers rows where <code>idempotencyKey</code> is actually a string. Most ledger rows have no key, and without the partial filter they'd all collide with each other on <code>null</code>.</p>
+
+      <div class="note">
+        <span class="lab">The pattern to notice</span>
+        <p>Signup, account creation and idempotency all use the same shape: <em>check first for a good error message, then rely on a unique index for the actual guarantee.</em> If you're asked "isn't that check-then-act a race condition?", the answer is: yes, which is why the check is only for ergonomics and the index is the real constraint.</p>
+      </div>
+    </section>
+
+    <!-- ================= PIN ================= -->
+    <section id="pin">
+      <p class="kicker">Second factor for money</p>
+      <h2>The transaction PIN</h2>
+      <p>The JWT proves <em>who you are</em>. The PIN proves <em>you meant to send this money</em>. They defend against different things — a stolen token versus an unlocked phone.</p>
+
+      <div class="tw">
+        <table>
+          <thead><tr><th>Defence</th><th>Where</th><th>Reason</th></tr></thead>
+          <tbody>
+            <tr><td>bcrypt, 12 rounds</td><td><code>hashPin()</code></td><td>Never stored in plain text.</td></tr>
+            <tr><td><code>select: false</code></td><td><code>models/User.ts</code></td><td>A 4-digit PIN has only 10,000 possibilities — a leaked hash is worth brute-forcing offline, so it never leaves the DB by accident.</td></tr>
+            <tr><td>Weak-PIN rejection</td><td><code>isWeakPin()</code></td><td>Blocks <code>0000</code>, <code>1111</code>, <code>1234</code>, <code>4321</code> and wrap-arounds. With only 3 attempts, an attacker tries exactly these first.</td></tr>
+            <tr><td>3 attempts, 15-min lock</td><td><code>verifyPin()</code></td><td>Caps online guessing at 3 in 10,000 per window.</td></tr>
+            <tr><td>Identical error text</td><td><code>INCORRECT_PIN</code></td><td>Never "1 attempt remaining" — that tells an attacker exactly how much room they have left.</td></tr>
+            <tr><td>Password required to set it</td><td><code>/api/pin/set</code></td><td>The important one. See below.</td></tr>
+            <tr><td>Success resets the counter</td><td><code>verifyPin()</code></td><td>So three typos spread over months don't eventually lock out a real user.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note">
+        <span class="lab">Say this if asked about /api/pin/set</span>
+        <p>"Setting or changing the PIN requires the account password, not just a valid session. Without that, anyone who picks up an unlocked phone with a live token could simply set their own PIN and drain the account — and the PIN would be protecting nothing at all."</p>
+      </div>
+
+      <h4>One more detail: expired locks reset to zero</h4>
+      <p>In <code>verifyPin</code>, if a lock has already expired, the attempt count restarts at 1 rather than resuming at 3. Otherwise a user who got locked out once would be permanently one mistake away from another 15-minute lockout, forever.</p>
+    </section>
+
+    <!-- ================= RATE LIMIT ================= -->
+    <section id="ratelimit">
+      <p class="kicker">Abuse control</p>
+      <h2>Rate limiting</h2>
+      <p>Fixed-window, per IP, per endpoint name — <em>stored in MongoDB</em>. That last part is the interesting bit and the reason it was moved out of memory.</p>
+
+      <div class="note">
+        <span class="lab">Say this</span>
+        <p>"An in-process <code>Map</code> works on one long-lived server, but this deploys serverless. Each request can hit a different short-lived instance, so a caller could reset their own budget just by being routed elsewhere — and the counter would vanish on every cold start. The counter has to be shared, so it lives in MongoDB, incremented with an atomic <code>$inc</code> so concurrent requests can't read the same value and undercount."</p>
+      </div>
+
+      <h3>It fails open — and that's a decision, not an oversight</h3>
+      <p>If the MongoDB call throws for any reason other than a duplicate-key race, the limiter logs the error and <strong>allows the request</strong>.</p>
+      <p>The trade-off: fail <em>closed</em> means a hiccup in the rate-limit collection locks every user out of logging in. Fail <em>open</em> means a database problem temporarily removes throttling. For a consumer banking app, an outage that blocks all legitimate users is worse than a window with no rate limiting — especially since the PIN lockout, the code attempt counter, and bcrypt's own cost all still apply underneath.</p>
+      <p>Say it as a deliberate choice with a stated cost, and it reads as engineering judgement rather than a gap.</p>
+
+      <h3>The current budgets</h3>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Endpoint</th><th class="num">Limit</th><th>Window</th></tr></thead>
+          <tbody>
+            <tr><td><code>signup</code></td><td class="num">5</td><td>15 min</td></tr>
+            <tr><td><code>login</code></td><td class="num">10</td><td>15 min</td></tr>
+            <tr><td><code>verify-code</code></td><td class="num">20</td><td>15 min</td></tr>
+            <tr><td><code>forgot-password</code></td><td class="num">5</td><td>15 min</td></tr>
+            <tr><td><code>transfers</code> / <code>bills</code> / <code>topups</code></td><td class="num">30</td><td>15 min</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ================= ENDPOINTS ================= -->
+    <section id="endpoints">
+      <p class="kicker">Reference</p>
+      <h2>Every endpoint</h2>
+      <p><span class="pill">JWT</span> means it requires an access token. <span class="pill">PIN</span> means it also requires the transaction PIN.</p>
+
+      <div class="tw">
+        <table>
+          <thead><tr><th>Endpoint</th><th>Method</th><th>Guards</th><th>Does</th></tr></thead>
+          <tbody>
+            <tr><td><code>/api/health</code></td><td>GET</td><td>—</td><td>Liveness check</td></tr>
+            <tr><td><code>/api/auth/signup</code></td><td>POST</td><td>—</td><td>Creates the user, emails a code. No token.</td></tr>
+            <tr><td><code>/api/auth/login</code></td><td>POST</td><td>—</td><td>Checks the password, emails a code. No token.</td></tr>
+            <tr><td><code>/api/auth/verify-code</code></td><td>POST</td><td>—</td><td>Issues the access token, or the reset token.</td></tr>
+            <tr><td><code>/api/auth/resend-code</code></td><td>POST</td><td>—</td><td>Re-issues, behind a 30-second cooldown.</td></tr>
+            <tr><td><code>/api/auth/forgot-password</code></td><td>POST</td><td>—</td><td>Always 200, always the same body.</td></tr>
+            <tr><td><code>/api/auth/reset-password</code></td><td>POST</td><td>reset token</td><td>Sets a new password, kills outstanding codes.</td></tr>
+            <tr><td><code>/api/auth/me</code></td><td>GET</td><td><span class="pill">JWT</span></td><td>The current user</td></tr>
+            <tr><td><code>/api/accounts/me</code></td><td>GET</td><td><span class="pill">JWT</span></td><td>Account number, currency, status</td></tr>
+            <tr><td><code>/api/accounts/balance</code></td><td>GET</td><td><span class="pill">JWT</span></td><td>Balance, aggregated from the ledger</td></tr>
+            <tr><td><code>/api/pin/status</code></td><td>GET</td><td><span class="pill">JWT</span></td><td>Whether a PIN is set</td></tr>
+            <tr><td><code>/api/pin/set</code></td><td>POST</td><td><span class="pill">JWT</span> + password</td><td>Sets or changes the PIN</td></tr>
+            <tr><td><code>/api/pin/verify</code></td><td>POST</td><td><span class="pill">JWT</span></td><td>Checks a PIN without moving money</td></tr>
+            <tr><td><code>/api/banks</code></td><td>GET</td><td>—</td><td>The bank list</td></tr>
+            <tr><td><code>/api/transfers/resolve</code></td><td>POST</td><td><span class="pill">JWT</span></td><td>Name enquiry on an account number</td></tr>
+            <tr><td><code>/api/transfers</code></td><td>POST</td><td><span class="pill">JWT</span> <span class="pill">PIN</span></td><td>Moves money</td></tr>
+            <tr><td><code>/api/topups</code></td><td>POST</td><td><span class="pill">JWT</span></td><td>Simulated funding. No PIN — see below.</td></tr>
+            <tr><td><code>/api/bills/[service]</code></td><td>POST</td><td><span class="pill">JWT</span> <span class="pill">PIN</span></td><td>Airtime, data, electricity, vouchers</td></tr>
+            <tr><td><code>/api/bills/electricity/validate</code></td><td>POST</td><td><span class="pill">JWT</span></td><td>Meter number lookup</td></tr>
+            <tr><td><code>/api/transactions</code></td><td>GET</td><td><span class="pill">JWT</span></td><td>Transaction list</td></tr>
+            <tr><td><code>/api/transactions/[id]</code></td><td>GET</td><td><span class="pill">JWT</span></td><td>Full receipt detail</td></tr>
+            <tr><td><code>/api/beneficiaries</code></td><td>GET / POST</td><td><span class="pill">JWT</span></td><td>Saved recipients</td></tr>
+            <tr><td><code>/api/beneficiaries/[id]</code></td><td>DELETE</td><td><span class="pill">JWT</span></td><td>Remove one</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note">
+        <span class="lab">Why top-ups need no PIN</span>
+        <p>Adding money to your own account isn't a risk to you — nobody attacks you by giving you money. Demanding a PIN for a zero-risk action just trains people to enter their PIN more often, which makes shoulder-surfing easier. Security prompts should cost something to ignore; a pointless one erodes the habit.</p>
+      </div>
+    </section>
+
+    <!-- ================= Q&A ================= -->
+    <section id="qa">
+      <p class="kicker">Rehearsal</p>
+      <h2>The hard questions</h2>
+      <p>Read the question, cover the answer, try to say it out loud, then check. These are the ones that actually get asked.</p>
+
+      <div class="qa">
+
+        <div class="q">
+          <p class="ques">Why don't you store the balance? Isn't aggregating every read slow?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>A stored balance gives you two sources of truth that can disagree, with no way to tell which is right after a partial failure. Deriving it means the entries <em>are</em> the balance.</p>
+            <p>On speed: there's a compound index on <code>{ accountId, occurredAt, _id }</code>, so the aggregation is an index-backed scan of one account's rows. At portfolio scale that's fast. At real scale the standard fix is a periodic snapshot — store a balance as of a checkpoint, then aggregate only entries after it. That keeps the ledger authoritative and makes the read O(recent), not O(all).</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">Why bcrypt and not SHA-256?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>SHA-256 is designed to be fast, which is exactly wrong for passwords — a GPU does billions per second. bcrypt is deliberately slow and the cost is tunable: 12 rounds means roughly 2<sup>12</sup> iterations, around 100–250ms per hash. That's invisible to one honest user and ruinous for someone trying millions of guesses. bcrypt also salts each hash automatically, so identical passwords produce different hashes and one rainbow table can't crack them all.</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">Why is the password check and the code check split into two endpoints? Why not just return a token from login?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>Because a leaked password shouldn't be enough. Passwords get reused across sites and appear in breach dumps constantly. Requiring a code delivered to the registered email means an attacker needs the password <em>and</em> access to the inbox. For a banking app that's the minimum bar.</p>
+            <p>It also means the login endpoint has nothing worth stealing in its response — it returns the same message whether or not the credentials were right in any way an attacker can exploit.</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">What stops someone sending the same transfer twice?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>Two layers. The client generates one <code>idempotencyKey</code> per user intent, and the route looks it up first — a replay returns the original transaction with a 200 instead of a 201, and no money moves.</p>
+            <p>But that check is racy on its own, so the real guarantee is a unique partial index on <code>{ accountId, idempotencyKey }</code>. Two simultaneous retries both pass the lookup; the second insert fails with error 11000; <code>postDebitWithFee</code> catches it and returns the original entry. The check is for ergonomics, the index is the constraint.</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">What happens if the server crashes halfway through a transfer?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>Nothing is written. The debit, the fee entry and the recipient's credit are all created inside <code>session.withTransaction()</code>, so MongoDB either commits all three or none. A debit without its credit would destroy money; a credit without its debit would create it. There's no state in between.</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">Why check the balance twice?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>The first check is in the route, so a user with clearly insufficient funds gets a fast, clean error. The second is inside the transaction, and that's the one that's actually load-bearing — it closes the race where two concurrent transfers each read a sufficient balance before either has written its debit.</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">Why is the fee calculated on the server? The client already knows it's ₦25.</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>Because the client is not trustworthy — anyone can send handcrafted JSON to the API without going through the app at all. If the fee came from the request body, the first thing an attacker sends is <code>fee: 0</code>. The rule is: the client sends intent, the server decides truth. Same reason the balance, the limits and the recipient's name are all recomputed server-side and never read from the request.</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">Why check the PIN before looking up the recipient?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>So a failed attempt leaks nothing. If the recipient lookup came first, someone holding an unlocked phone could probe which account numbers exist, and an "insufficient funds" error would tell them roughly how much is in the account — all without ever knowing the PIN. Failing at the earliest possible point means the only information a wrong PIN returns is "wrong PIN".</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">Why is <code>passwordHash</code> marked <code>select: false</code>?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>It makes leaking it require an explicit act. Any query that doesn't say <code>.select("+passwordHash")</code> simply doesn't get the field, so a future developer writing <code>User.find()</code> for an admin list can't accidentally publish every hash in the database. The <code>transactionPinHash</code> gets the same treatment, and it matters even more there — a 4-digit PIN has only 10,000 possibilities, so a leaked hash is trivially brute-forced offline where no lockout applies.</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">Your external transfers aren't real. Isn't that a cheat?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>It's simulated and clearly labelled as such — this is a portfolio project, not a licensed institution. But the simulation is deliberately confined to one file, <code>lib/simulation.ts</code>, behind two functions: <code>resolveExternalName()</code> and <code>deliverService()</code>.</p>
+            <p>Everything around them is real: the validation, the PIN check, the idempotency key, the balance check, the atomic ledger write. Swapping in a real aggregator like Flutterwave or VTpass means rewriting those two functions and nothing else. That seam is the point.</p>
+            <p>One nice detail: <code>deliverService()</code> fails about 5% of the time on purpose, so the app's error states get exercised during development instead of the first time a real provider has an outage.</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">Why are the fake account names deterministic?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>They're derived from a SHA-256 of the account number, so the same number always resolves to the same name. If they were random, the name shown at the confirmation screen wouldn't match the name on the receipt — which is exactly the kind of inconsistency that makes a demo fall apart under someone poking at it.</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">Why Zod instead of just checking the fields yourself?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>Three reasons. It's declarative, so <code>lib/validation.ts</code> is a single readable spec of everything the API accepts. It's a whitelist — fields not in the schema are stripped, so a client can't smuggle extra properties in. And the schema produces the TypeScript type, so after <code>parseBody</code> the body is both validated and typed, with no path where an unvalidated field reaches the logic.</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">Why is the DB connection cached on <code>globalThis</code>?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>Because module-level state doesn't survive Next.js hot reload in development, and serverless functions reuse the process between invocations. Caching on <code>globalThis</code> means a warm instance reuses its existing connection pool instead of opening a new one per request — which would exhaust MongoDB's connection limit fast. Note that the promise is cached too, so ten concurrent cold requests await one connection attempt rather than starting ten.</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">Why do errors go through a wrapper instead of try/catch in each route?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>Consistency, and to guarantee nothing leaks. <code>withErrorHandling</code> turns a thrown <code>ApiError</code> into its status and message, and turns <em>anything else</em> into a generic 500 with the real error logged server-side only. That's a hard guarantee that no stack trace, file path or Mongo error message ever reaches a client. It also lets the lib layer throw from anywhere — deep inside <code>verifyPin</code>, for example — without threading error handling back through every caller.</p>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ================= HONEST ================= -->
+    <section id="honest">
+      <p class="kicker">Prepared answers</p>
+      <h2>Known limits</h2>
+      <p>Every one of these is a real gap. Naming them yourself, with the reason and the fix, is the strongest move available to you — it turns a gotcha into evidence that you understand the system. Volunteer one or two before you're asked.</p>
+
+      <div class="tw">
+        <table>
+          <thead><tr><th>Gap</th><th>What to say</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>Access tokens can't be revoked</strong> <span class="pill open">biggest</span></td>
+              <td>A 30-day JWT is valid until it expires — logging out only deletes it client-side, and changing the password doesn't kill existing sessions. The fix is short-lived access tokens (~15 min) plus refresh tokens stored server-side, so revocation is a database delete. That's the first thing to build next.</td>
+            </tr>
+            <tr>
+              <td><strong>Rate limiting is per IP only</strong></td>
+              <td>Everyone behind one NAT or mobile carrier gateway shares a budget, and an attacker with rotating IPs bypasses it. The fix is limiting per account as well as per IP, and adding a per-email attempt counter on <code>verify-code</code> — right now the code's own 5-attempt limit is what protects a specific account, not the IP window.</td>
+            </tr>
+            <tr>
+              <td><strong>The limiter fails open</strong></td>
+              <td>Deliberate — see the rate limiting section. Worth stating as a chosen trade-off with a named cost, not discovering it mid-answer.</td>
+            </tr>
+            <tr>
+              <td><strong>Balance aggregation grows with history</strong></td>
+              <td>It's an index-backed scan, but it scans every entry for the account. Snapshot checkpoints are the standard fix.</td>
+            </tr>
+            <tr>
+              <td><strong>External transfers settle instantly</strong></td>
+              <td>They're written as <code>successful</code> immediately. A real integration would write <code>pending</code>, then reconcile on a provider webhook — which is precisely why the ledger has <code>pending</code>, <code>failed</code> and <code>reversed</code> statuses and a <code>relatedEntryId</code> for compensating entries. The model is ready for it; the simulation just doesn't use it.</td>
+            </tr>
+            <tr>
+              <td><strong>Top-ups are free money</strong></td>
+              <td>Simulated funding with no payment provider. In production it would be a Paystack or Flutterwave webhook, and the credit would be written only on a verified callback — never on a client request.</td>
+            </tr>
+            <tr>
+              <td><strong>CORS defaults to <code>*</code></strong></td>
+              <td>Fine for a mobile client, which doesn't enforce CORS at all. It should be pinned to known origins before any web client ships.</td>
+            </tr>
+            <tr>
+              <td><strong>No KYC, no BVN, no audit trail of who looked at what</strong></td>
+              <td>Correct — this is a portfolio project, not a regulated institution. Worth saying plainly rather than being caught out by it.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note warn">
+        <span class="lab">How to deliver these</span>
+        <p>Don't apologise. The format that works is: <strong>name the gap → say why it's acceptable here → say what the production fix is.</strong> "Access tokens can't be revoked before they expire. For a portfolio build that's an acceptable simplification, and the fix is refresh tokens with server-side session records — that's the next thing I'd build." That's an engineer talking, not a student caught out.</p>
+      </div>
+    </section>
+
+    <!-- ================= CRAM ================= -->
+    <section id="cram">
+      <p class="kicker">Last look</p>
+      <h2>Night-before cram sheet</h2>
+
+      <h3>The eight sentences</h3>
+      <ol class="plain">
+        <li>Three layers: routes validate, <code>lib/</code> holds the logic, <code>models/</code> define data and indexes.</li>
+        <li>Login is two-factor — a correct password gets you an emailed code, not a token.</li>
+        <li>Two token types, separated by a <code>typ</code> field: access for 30 days, reset for 15 minutes.</li>
+        <li>Money is integer kobo. Never floats. Enforced at the schema and at the database.</li>
+        <li>The ledger is append-only; undo means writing a compensating reversal entry.</li>
+        <li>The balance is derived from the ledger, never stored — one source of truth.</li>
+        <li>Money endpoints: PIN first, then idempotency, then limits and balance, then one atomic write.</li>
+        <li>Check-then-act everywhere is backed by a unique index — the check is for the error message, the index is the guarantee.</li>
+      </ol>
+
+      <h3>The numbers</h3>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Thing</th><th class="num">Value</th></tr></thead>
+          <tbody>
+            <tr><td>bcrypt rounds (password, PIN)</td><td class="num">12</td></tr>
+            <tr><td>bcrypt rounds (email codes)</td><td class="num">10</td></tr>
+            <tr><td>Code length / lifetime / attempts</td><td class="num">6 digits · 10 min · 5</td></tr>
+            <tr><td>Resend cooldown</td><td class="num">30 seconds</td></tr>
+            <tr><td>PIN length / attempts / lockout</td><td class="num">4 · 3 · 15 min</td></tr>
+            <tr><td>Access token / reset token</td><td class="num">30 days · 15 min</td></tr>
+            <tr><td>Transfer min / max</td><td class="num">₦100 · ₦1,000,000</td></tr>
+            <tr><td>External transfer fee</td><td class="num">₦25 (internal: free)</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>If you're asked something you genuinely don't know</h3>
+      <p>Say where the answer lives, then reason out loud from what you do know. "That's handled in <code>lib/transfers.ts</code>, in <code>postDebitWithFee</code> — and given everything there runs inside a MongoDB session, I'd expect the whole thing to roll back." Knowing the map of the codebase and reasoning from principle reads far better than a confident wrong answer.</p>
+
+      <div class="note">
+        <span class="lab">Finally</span>
+        <p>Every non-obvious decision in this codebase already has its reasoning written above it as a comment. Read <code>lib/ledger.ts</code>, <code>lib/transfers.ts</code> and <code>lib/pin.ts</code> top to bottom once — the comments are the argument, and they're the same argument you'll be making out loud.</p>
+      </div>
+    </section>
+
+  </article>
+</div>

@@ -34,10 +34,16 @@ npm run dev               # http://localhost:3000
 | `RESEND_API_KEY` | Send through Resend instead |
 | `EMAIL_FROM` | From address, e.g. `SwiftBank <no-reply@yourdomain.com>` |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated origins, or `*` |
+| `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` | Avatar uploads and bank logos. Without them `/api/users/avatar` returns `503`; nothing else is affected |
+| `BANK_LOGO_BASE_URL` | Where bank logos are served from. Defaults to the Cloudinary folder `swiftbank/banks` |
 
 `.env` is gitignored; `.env.example` is committed.
 
-Other scripts: `npm run typecheck`, `npm run build`, `npm start`.
+Other scripts: `npm run typecheck`, `npm run build`, `npm start`,
+`npm run banks:logos`.
+
+Test suites (need a running server and the same `MONGODB_URI`):
+`npm run smoke:money`, `npm run smoke:phase3`.
 
 ## Auth flow
 
@@ -234,6 +240,27 @@ curl "$BASE/api/transactions?limit=20&cursor=652e..." -H "$AUTH"
 # 200 { "transactions": [ ... ], "nextCursor": "652e..." }   # nextCursor null when done
 ```
 
+Filters, all optional and combinable:
+
+| Query | Effect |
+| --- | --- |
+| `direction` | `credit` or `debit` |
+| `type` | `transfer`, `topup`, `fee`, `airtime`, `data`, `electricity`, `voucher`, `reversal` |
+| `q` | Case-insensitive substring of `counterpartyName` **or** `reference` |
+| `from` / `to` | ISO dates, inclusive, on `occurredAt` |
+
+```bash
+curl "$BASE/api/transactions?direction=debit&type=transfer&q=gtbank" -H "$AUTH"
+```
+
+`q` is escaped before it becomes a regular expression, so a search for `.*`
+matches the literal characters rather than every row.
+
+Each row carries `fee`, `narration`, `counterpartyBankName`,
+`counterpartyBankCode` and `counterpartyLogoUrl` — enough to render the bank's
+logo on the row without a second request. Fees are fetched in one query for the
+whole page, not one per row.
+
 ### `GET /api/transactions/:id`
 
 Full detail for one transaction — narration, fee, counterparty bank and account.
@@ -247,11 +274,24 @@ curl $BASE/api/transactions/652f... -H "$AUTH"
 ### `GET /api/banks`
 
 ```bash
-curl $BASE/api/banks -H "$AUTH"
-# 200 { "banks": [ { "code": "058", "name": "GTBank" }, ... ] }
+curl $BASE/api/banks
+# 200 { "banks": [ { "code": "058", "name": "GTBank", "slug": "gtbank",
+#                    "logoUrl": "https://res.cloudinary.com/.../gtbank.png",
+#                    "color": "#DD4F05" }, ... ] }
 ```
 
-Bank code `999` is SwiftBank itself — transfers to it are internal, and free.
+Includes the neobanks people actually transfer to — Opay, PalmPay, Kuda,
+Moniepoint — alongside the commercial banks.
+
+Bank code `SWIFT` is SwiftBank itself: transfers to it are internal, instant and
+free. (`999`, the old internal code, still resolves — ledger rows and app builds
+written against it keep working.)
+
+`color` is the bank's brand colour, which the client paints as a fallback circle
+when a logo fails to load. `logoUrl` is absolute and derived from `slug` via
+`BANK_LOGO_BASE_URL`, so the whole image set can move hosts by changing one
+environment variable. Upload the images with `npm run banks:logos` — see
+[scripts/upload-bank-logos.mjs](scripts/upload-bank-logos.mjs).
 
 ### `POST /api/transfers/resolve`
 
@@ -261,12 +301,19 @@ is caught while it's still free to fix.
 ```bash
 curl -X POST $BASE/api/transfers/resolve -H "$AUTH" -H 'Content-Type: application/json' \
   -d '{"accountNumber":"0123456789","bankCode":"058"}'
-# 200 { "accountName": "ADEBAYO OGUNDIMU", "bankName": "GTBank" }
+# 200 { "accountName": "ADEBAYO OGUNDIMU", "bankName": "GTBank", "isInternal": false }
 ```
 
-Internal accounts resolve to the real holder. External ones return a
-deterministic simulated name — the same number always gives the same name, so
-what's shown at confirmation matches what lands on the receipt.
+Works for **every** bank in the registry. Internal accounts resolve to the real
+holder with `isInternal: true` — including when the user picked the wrong bank
+in the dropdown, since a number that exists here is ours whatever they selected.
+
+External names are simulated but **derived**, never random: seeded with a
+SHA-256 of `accountNumber + bankCode` into a list of ~200 Nigerian names. The
+same digits always give the same name, so a user who checks twice sees one
+answer and the confirmation screen matches the receipt. The bank code is in the
+seed, so the same ten digits at GTBank and at Access resolve to different
+people — which is how real account numbers behave.
 
 ### `POST /api/transfers`
 
@@ -283,10 +330,30 @@ curl -X POST $BASE/api/transfers -H "$AUTH" -H 'Content-Type: application/json' 
 # 201 { "transaction": { ... } }
 ```
 
+Works to **any** bank in the registry:
+
+- **Internal** (`bankCode: "SWIFT"`, or any number that exists here) — the
+  sender is debited and the recipient's account is credited, both inside one
+  transaction. Free, and `successful` immediately.
+- **External** (any other bank) — the sender is debited only. There is no
+  counterparty account to credit, because nothing is really sent anywhere.
+  Carries the ₦25 fee, and holds at `status: "pending"` for ~3 seconds before
+  settling to `"successful"`, so the client's processing animation has somewhere
+  to run — a transfer to another bank that succeeds instantly reads as fake.
+
+There is no timer behind that hold. This deploys serverless, where nothing
+survives the response, so the entry stores a `settlesAt` and the next read
+applies whatever has come due (`settleDueEntries` in
+[lib/settlement.ts](lib/settlement.ts)). The balance is right the whole time
+regardless, because pending debits are already subtracted.
+
 Order of operations, and why:
 
-1. **PIN first.** A wrong PIN returns `401` and must not touch the ledger — or
-   reveal anything about the recipient or your balance.
+1. **PIN first — before the rest of the body is even validated.** A wrong PIN
+   returns `401` and must not touch the ledger, or reveal anything about the
+   recipient or your balance. Validating the whole body first meant an unrelated
+   field error could win the race: a beneficiary saved without a bank code made
+   a user typing the wrong PIN see *"please choose a bank"*.
 2. **Idempotency key.** If a transfer with that key already exists, the original
    result comes back with `200` instead of `201`, and no new money moves. This
    is what stops a retry over a flaky mobile connection from sending twice. The
@@ -353,14 +420,80 @@ curl -X POST $BASE/api/bills/electricity/validate -H "$AUTH" -H 'Content-Type: a
 curl $BASE/api/beneficiaries -H "$AUTH"                       # sorted by lastUsedAt desc
 
 curl -X POST $BASE/api/beneficiaries -H "$AUTH" -H 'Content-Type: application/json' \
-  -d '{"name":"Adebayo Ogundimu","accountNumber":"0123456789","bankName":"GTBank"}'
+  -d '{"name":"Adebayo Ogundimu","accountNumber":"0123456789","bankName":"GTBank","bankCode":"058"}'
 
 curl -X DELETE $BASE/api/beneficiaries/652f... -H "$AUTH"
 ```
 
 Saving someone you already saved refreshes them rather than erroring — re-adding
 a known recipient is normal, not a mistake. A successful transfer upserts the
-recipient automatically and bumps `lastUsedAt`.
+recipient automatically, bumps `lastUsedAt`, and writes `bankCode`.
+
+Every beneficiary comes back with `bankCode`, `bankLogoUrl` and `avatarUrl`.
+`bankCode` is the one that matters: the client sends it straight back on the next
+transfer, and an empty value fails bank validation — which is what once made a
+wrong PIN surface as *"please choose a bank"*. Rows saved before the field
+existed have it resolved from the stored bank name on read, and backfilled the
+next time they're paid. On `POST`, `bankCode` is optional: send only a name and
+the server resolves the code, so a beneficiary can never be stored without one.
+
+### Notifications
+
+Real state behind the app's badge — never a hardcoded dot.
+
+```bash
+curl "$BASE/api/notifications?limit=20" -H "$AUTH"
+curl "$BASE/api/notifications?limit=20&cursor=652e..." -H "$AUTH"
+# 200 { "notifications": [ ... ], "nextCursor": "652e...", "unreadCount": 3 }
+
+curl -X POST $BASE/api/notifications/652f.../read -H "$AUTH"
+curl -X POST $BASE/api/notifications/read-all -H "$AUTH"
+```
+
+`unreadCount` is counted across **every** notification, not just the returned
+page, and both write endpoints return it too so the badge updates without a
+second request. The client must never derive it from a page of results.
+
+Written automatically for: money received, transfer sent, fee charged, bill
+paid, wallet funded, and security events (PIN set or changed, PIN locked out,
+password changed).
+
+A notification is a record of something that happened, written when it happens —
+never rebuilt from the ledger at read time. The wording *"You received ₦5,000.00
+from Adebayo Ogundimu"* is fixed at the moment the money lands; deriving it later
+would let a user's history silently rewrite itself when the sender renamed
+themselves.
+
+Money notifications are written **inside the same transaction as the ledger
+entries**, so one claiming money moved can't survive a rollback. The sender's
+"you sent" notification for an external transfer is deferred to settlement, so it
+can't claim the transfer went out while it was still processing.
+
+### `POST /api/users/avatar`
+
+`multipart/form-data`, field name `file`.
+
+```bash
+curl -X POST $BASE/api/users/avatar -H "$AUTH" -F "file=@me.jpg"
+# 200 { "user": { "id": "...", "fullName": "...", "email": "...", "avatarUrl": "https://..." } }
+
+curl -X DELETE $BASE/api/users/avatar -H "$AUTH"
+```
+
+JPEG, PNG or WebP, 5MB max. Anything else is `415`; too large is `413`. Both are
+checked against the multipart headers *before* the bytes are buffered — reading a
+500MB upload into memory and then measuring it is how one request exhausts a
+serverless function.
+
+Uploaded to Cloudinary and transformed at upload time to 400×400, face-cropped
+(`c_fill,g_face`), so the stored URL already points at a finished image and a
+phone never downloads a 4MB original. The public id is the user's id, so
+re-uploading overwrites rather than orphaning the previous file.
+
+Without `CLOUDINARY_*` credentials this returns `503` and the rest of the API is
+unaffected. `avatarUrl` appears on every user payload — `/api/auth/me`,
+`/api/auth/verify-code`, beneficiaries, and transaction counterparties — and is
+always present, `null` when unset.
 
 ### PIN
 
@@ -401,6 +534,12 @@ The client branches on `error.code`:
 | `AMOUNT_TOO_SMALL` | 422 | Below ₦100 |
 | `AMOUNT_TOO_LARGE` | 422 | Above ₦1,000,000 |
 | `SERVICE_UNAVAILABLE` | 503 | Bill provider failed; not charged |
+| `BANK_NOT_FOUND` | 404 | Bank code isn't in the registry |
+| `ACCOUNT_FROZEN` | 422 | Sender's or recipient's account is frozen |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | Avatar wasn't JPEG, PNG or WebP |
+| `FILE_TOO_LARGE` | 413 | Avatar over 5MB |
+| `UPLOADS_UNAVAILABLE` | 503 | Cloudinary isn't configured |
+| `NOTIFICATION_NOT_FOUND` | 404 | No such notification for this user |
 
 ### Shared constants
 

@@ -5,6 +5,7 @@ import { Account, type AccountDocument } from "@/models/Account";
 import { LedgerEntry, type LedgerEntryDoc } from "@/models/LedgerEntry";
 import { ApiError } from "./http";
 import { money } from "./config";
+import { logoUrlForCode } from "./banks";
 
 /** e.g. SWB-8F3A2C91 — short enough to read aloud to support. */
 export function generateReference(): string {
@@ -103,8 +104,17 @@ export async function getBalance(accountId: mongoose.Types.ObjectId, session?: C
   return money(await getBalanceInKobo(accountId, session));
 }
 
-/** The list shape the mobile client renders. */
-export function publicTransaction(entry: LedgerEntryDoc) {
+/**
+ * The list shape the mobile client renders.
+ *
+ * `feeInKobo` and `counterpartyAvatarUrl` are passed in rather than looked up
+ * here: both need a second collection, and doing that per row would be a query
+ * per transaction. The callers batch them for the whole page instead.
+ */
+export function publicTransaction(
+  entry: LedgerEntryDoc,
+  extras: { feeInKobo?: number; counterpartyAvatarUrl?: string | null } = {}
+) {
   return {
     id: entry._id.toString(),
     name: entry.counterpartyName,
@@ -114,19 +124,28 @@ export function publicTransaction(entry: LedgerEntryDoc) {
     type: entry.type,
     status: entry.status,
     reference: entry.reference,
-    avatarUrl: null as string | null,
+    narration: entry.narration ?? null,
+    fee: money(extras.feeInKobo ?? 0),
+    counterpartyBankName: entry.counterpartyBankName ?? null,
+    counterpartyBankCode: entry.counterpartyBankCode ?? null,
+    counterpartyLogoUrl: logoUrlForCode(entry.counterpartyBankCode),
+    // The counterparty's own photo, when they're a SwiftBank user. Distinct
+    // from the bank logo: one is a person, the other is an institution.
+    avatarUrl: extras.counterpartyAvatarUrl ?? null,
   };
 }
 
 /** The detail shape — everything above plus the fields a receipt needs. */
-export function publicTransactionDetail(entry: LedgerEntryDoc, feeInKobo = 0) {
+export function publicTransactionDetail(
+  entry: LedgerEntryDoc,
+  feeInKobo = 0,
+  counterpartyAvatarUrl: string | null = null
+) {
   return {
-    ...publicTransaction(entry),
-    narration: entry.narration ?? null,
+    ...publicTransaction(entry, { feeInKobo, counterpartyAvatarUrl }),
     counterpartyAccountNumber: entry.counterpartyAccountNumber ?? null,
-    counterpartyBankName: entry.counterpartyBankName ?? null,
-    fee: money(feeInKobo),
     relatedEntryId: entry.relatedEntryId?.toString() ?? null,
+    settlesAt: entry.settlesAt ? entry.settlesAt.toISOString() : null,
     createdAt: entry.createdAt.toISOString(),
   };
 }

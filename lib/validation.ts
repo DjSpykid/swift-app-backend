@@ -120,6 +120,9 @@ export const beneficiarySchema = z.object({
   name: z.string().trim().min(2, "Please enter the recipient's name.").max(100, "That name is too long."),
   accountNumber: accountNumberSchema,
   bankName: z.string().trim().min(2, "Please choose a bank."),
+  // Optional so a client that only knows the display name can still save a
+  // recipient; the route resolves the code from the name in that case.
+  bankCode: z.string().trim().min(1).optional(),
 });
 
 const phoneSchema = z

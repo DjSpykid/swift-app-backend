@@ -5,6 +5,7 @@ import { verifyPin } from "@/lib/pin";
 import { MAX_TRANSFER, MIN_TRANSFER } from "@/lib/config";
 import { getBalanceInKobo, publicTransactionDetail, requireAccount } from "@/lib/ledger";
 import { deliverService, discoName, type BillService } from "@/lib/simulation";
+import { billPaidNotification } from "@/lib/notifications";
 import {
   assertSufficientFunds,
   findByIdempotencyKey,
@@ -85,13 +86,17 @@ export const POST = withErrorHandling<Ctx>(async (req, ctx) => {
   // needing a reversal to make whole.
   await deliverService(service, body.meta as Record<string, unknown>);
 
+  const description = counterpartyNameFor(service, body.meta as Record<string, unknown>);
+
   const entry = await postDebitWithFee({
     accountId: account._id,
+    userId: user._id,
     amountInKobo: body.amountInCents,
     feeInKobo: 0,
     type: service,
-    counterpartyName: counterpartyNameFor(service, body.meta as Record<string, unknown>),
+    counterpartyName: description,
     idempotencyKey: body.idempotencyKey,
+    notification: billPaidNotification(body.amountInCents, description),
   });
 
   return json({ transaction: publicTransactionDetail(entry) }, { status: 201, origin });

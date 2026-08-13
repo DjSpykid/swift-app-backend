@@ -35,4 +35,27 @@ export const env = {
   get CORS_ALLOWED_ORIGINS() {
     return process.env.CORS_ALLOWED_ORIGINS || "*";
   },
+
+  get CLOUDINARY_CLOUD_NAME() {
+    return process.env.CLOUDINARY_CLOUD_NAME || "";
+  },
+  get CLOUDINARY_API_KEY() {
+    return process.env.CLOUDINARY_API_KEY || "";
+  },
+  get CLOUDINARY_API_SECRET() {
+    return process.env.CLOUDINARY_API_SECRET || "";
+  },
+
+  /**
+   * Where bank logo images live. Derived rather than stored per-bank so the
+   * whole set can move to another host by changing one variable.
+   */
+  get BANK_LOGO_BASE_URL() {
+    return (
+      process.env.BANK_LOGO_BASE_URL ||
+      (process.env.CLOUDINARY_CLOUD_NAME
+        ? `https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/image/upload/swiftbank/banks`
+        : "https://res.cloudinary.com/demo/image/upload/swiftbank/banks")
+    );
+  },
 };

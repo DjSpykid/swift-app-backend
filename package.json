@@ -10,14 +10,17 @@
     "email:check": "node scripts/check-email.mjs",
     "seed": "node scripts/seed.mjs",
     "smoke:money": "node scripts/smoke-money.mjs",
+    "smoke:phase3": "node --env-file=.env.local scripts/smoke-phase3.mjs",
     "credit": "node scripts/credit.mjs",
-    "user:create": "node scripts/create-user.mjs"
+    "user:create": "node scripts/create-user.mjs",
+    "banks:logos": "node --env-file=.env.local scripts/upload-bank-logos.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "bcryptjs": "^3.0.3",
+    "cloudinary": "^2.10.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.9.2",
     "next": "^16.3.0",
