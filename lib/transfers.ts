@@ -3,7 +3,12 @@ import { connectDB } from "./db";
 import { ApiError } from "./http";
 import { Account } from "@/models/Account";
 import { Beneficiary } from "@/models/Beneficiary";
-import { LedgerEntry, type LedgerEntryDoc, type LedgerType } from "@/models/LedgerEntry";
+import {
+  LedgerEntry,
+  categoryForType,
+  type LedgerEntryDoc,
+  type LedgerType,
+} from "@/models/LedgerEntry";
 import { generateReference, getBalanceInKobo, publicTransactionDetail } from "./ledger";
 import { MAX_TRANSFER, MIN_TRANSFER } from "./config";
 import { feeNotification, moneyReceivedNotification, notify } from "./notifications";
@@ -74,6 +79,8 @@ export type DebitParams = {
   counterpartyBankName?: string;
   counterpartyBankCode?: string;
   narration?: string;
+  /** Set when the debit came from a card authorisation. */
+  cardId?: mongoose.Types.ObjectId;
   idempotencyKey?: string;
   /** Set for internal transfers — the recipient's account gets the credit. */
   creditAccountId?: mongoose.Types.ObjectId;
@@ -130,6 +137,8 @@ export async function postDebitWithFee(params: DebitParams): Promise<LedgerEntry
             counterpartyAccountNumber: params.counterpartyAccountNumber,
             counterpartyBankName: params.counterpartyBankName,
             counterpartyBankCode: params.counterpartyBankCode,
+            category: categoryForType(params.type),
+            cardId: params.cardId,
             reference: generateReference(),
             status,
             settlesAt,
@@ -150,6 +159,7 @@ export async function postDebitWithFee(params: DebitParams): Promise<LedgerEntry
               amountInKobo: params.feeInKobo,
               type: "fee",
               counterpartyName: "Transfer fee",
+              category: categoryForType("fee"),
               counterpartyBankName: params.counterpartyBankName,
               counterpartyBankCode: params.counterpartyBankCode,
               reference: generateReference(),
@@ -172,6 +182,7 @@ export async function postDebitWithFee(params: DebitParams): Promise<LedgerEntry
               amountInKobo: params.amountInKobo,
               type: params.type,
               counterpartyName: params.creditCounterpartyName ?? "Transfer received",
+              category: categoryForType(params.type),
               counterpartyBankName: params.counterpartyBankName,
               counterpartyBankCode: params.counterpartyBankCode,
               reference: generateReference(),

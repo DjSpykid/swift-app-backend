@@ -126,6 +126,11 @@ export function publicTransaction(
     reference: entry.reference,
     narration: entry.narration ?? null,
     fee: money(extras.feeInKobo ?? 0),
+    // The flat minor-unit form the receipt screen reads. Same number as
+    // `fee.amountInCents`, kept alongside it so neither client shape breaks.
+    feeInCents: extras.feeInKobo ?? 0,
+    category: entry.category,
+    cardId: entry.cardId?.toString() ?? null,
     counterpartyBankName: entry.counterpartyBankName ?? null,
     counterpartyBankCode: entry.counterpartyBankCode ?? null,
     counterpartyLogoUrl: logoUrlForCode(entry.counterpartyBankCode),

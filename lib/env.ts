@@ -36,6 +36,24 @@ export const env = {
     return process.env.CORS_ALLOWED_ORIGINS || "*";
   },
 
+  /**
+   * Encrypts card PANs and CVVs at rest. 32 bytes, base64 or hex.
+   * Generate with: openssl rand -base64 32
+   *
+   * Empty means card issuing refuses rather than storing a PAN in the clear.
+   */
+  get CARD_ENCRYPTION_KEY() {
+    return process.env.CARD_ENCRYPTION_KEY || "";
+  },
+
+  /**
+   * The admin panel's only credential. Empty means /admin is unavailable —
+   * which is the correct default, not a broken one.
+   */
+  get ADMIN_TOKEN() {
+    return process.env.ADMIN_TOKEN || "";
+  },
+
   get CLOUDINARY_CLOUD_NAME() {
     return process.env.CLOUDINARY_CLOUD_NAME || "";
   },
@@ -49,13 +67,16 @@ export const env = {
   /**
    * Where bank logo images live. Derived rather than stored per-bank so the
    * whole set can move to another host by changing one variable.
+   *
+   * NO DEFAULT, deliberately. Guessing a Cloudinary path produced `logoUrl`
+   * values that 404 — and a URL that resolves to nothing is worse than no URL,
+   * because the client can't tell "still loading" from "will never load" and
+   * never falls back to the bank's brand colour. Empty here means every
+   * `logoUrl` comes back null and the fallback engages immediately.
+   *
+   * Set it once the logos are actually uploaded — see `npm run banks:logos`.
    */
   get BANK_LOGO_BASE_URL() {
-    return (
-      process.env.BANK_LOGO_BASE_URL ||
-      (process.env.CLOUDINARY_CLOUD_NAME
-        ? `https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/image/upload/swiftbank/banks`
-        : "https://res.cloudinary.com/demo/image/upload/swiftbank/banks")
-    );
+    return process.env.BANK_LOGO_BASE_URL || "";
   },
 };

@@ -55,6 +55,23 @@ export const GET = withErrorHandling(async (req) => {
     conditions.push({ type: type as LedgerType });
   }
 
+  /**
+   * The card statement. Without this the Cards screen would show bank transfers
+   * alongside card purchases, which are not the same account activity at all.
+   */
+  const cardId = url.searchParams.get("cardId");
+  if (cardId) {
+    if (!mongoose.isValidObjectId(cardId)) {
+      // An unusable id must return nothing, not everything — silently dropping
+      // the filter would show the whole account under one card's statement.
+      return json(
+        { transactions: [], nextCursor: null },
+        { origin: req.headers.get("origin") }
+      );
+    }
+    conditions.push({ cardId: new mongoose.Types.ObjectId(cardId) });
+  }
+
   const q = url.searchParams.get("q")?.trim();
   if (q) {
     // Case-insensitive substring across the two fields a person would search by:

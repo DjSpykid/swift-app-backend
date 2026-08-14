@@ -35,15 +35,32 @@ npm run dev               # http://localhost:3000
 | `EMAIL_FROM` | From address, e.g. `SwiftBank <no-reply@yourdomain.com>` |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated origins, or `*` |
 | `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` | Avatar uploads and bank logos. Without them `/api/users/avatar` returns `503`; nothing else is affected |
-| `BANK_LOGO_BASE_URL` | Where bank logos are served from. Defaults to the Cloudinary folder `swiftbank/banks` |
+| `BANK_LOGO_BASE_URL` | Where bank logos are served from. **Leave empty until the images are uploaded** — empty makes every `logoUrl` `null` so the app draws its colour fallback |
+| `CARD_ENCRYPTION_KEY` | Encrypts card PANs and CVVs at rest. 32 bytes: `openssl rand -base64 32`. Without it, card issuing returns `503` rather than storing a PAN in the clear |
+| `ADMIN_TOKEN` | The only credential for `/admin`. `openssl rand -base64 32`. Empty means the admin panel is unavailable, which is the correct default |
+
+Only `MONGODB_URI` and `JWT_SECRET` are required. Every other variable degrades
+one feature and leaves the rest working.
+
+> `CARD_ENCRYPTION_KEY` is effectively permanent — changing it makes every
+> existing card unreadable.
 
 `.env` is gitignored; `.env.example` is committed.
 
 Other scripts: `npm run typecheck`, `npm run build`, `npm start`,
 `npm run banks:logos`.
 
-Test suites (need a running server and the same `MONGODB_URI`):
-`npm run smoke:money`, `npm run smoke:phase3`.
+Test suites (need a running server and the same environment):
+
+```bash
+npm run smoke:money     #  88 checks — accounts, transfers, bills, PIN
+npm run smoke:phase3    #  75 checks — external transfers, notifications, history
+npm run smoke:cards     # 105 checks — cards, statistics, disputes, admin
+npm run smoke:phones    #  19 checks — the phone backfill migration
+```
+
+`smoke:cards` also needs `CARD_ENCRYPTION_KEY` and `ADMIN_TOKEN`. Each suite
+creates its own throwaway users and never touches seeded or real data.
 
 ## Auth flow
 
@@ -80,10 +97,19 @@ All bodies are JSON. Replace `$BASE` with e.g. `http://localhost:3000`.
 Creates an unverified user and emails a login code. Returns **no token** — the
 user must verify first. `409` if the email is already registered.
 
+`phone` must be a Nigerian mobile number — `0` then one of `70 71 80 81 90 91`
+then 8 digits. The prefix list is the set of codes actually in issue, so a
+landline or a typo'd prefix is rejected rather than accepted and then failing at
+the point someone tries to buy airtime for it. It is returned as `phone` on
+`/api/auth/me`, and the app uses it to pre-fill "buy airtime for myself".
+
+Accounts created before this field existed were backfilled — see
+[Backfilling phone numbers](#backfilling-phone-numbers).
+
 ```bash
 curl -X POST $BASE/api/auth/signup \
   -H 'Content-Type: application/json' \
-  -d '{"fullName":"Ada Lovelace","email":"ada@example.com","password":"supersecret123"}'
+  -d '{"fullName":"Ada Lovelace","email":"ada@example.com","phone":"08031234567","password":"supersecret123"}'
 # 201 { "message": "Verification code sent" }
 ```
 
@@ -245,7 +271,8 @@ Filters, all optional and combinable:
 | Query | Effect |
 | --- | --- |
 | `direction` | `credit` or `debit` |
-| `type` | `transfer`, `topup`, `fee`, `airtime`, `data`, `electricity`, `voucher`, `reversal` |
+| `type` | `transfer`, `topup`, `fee`, `airtime`, `data`, `electricity`, `voucher`, `card`, `reversal` |
+| `cardId` | Only entries made on that card — the **card statement** |
 | `q` | Case-insensitive substring of `counterpartyName` **or** `reference` |
 | `from` / `to` | ISO dates, inclusive, on `occurredAt` |
 
@@ -255,6 +282,15 @@ curl "$BASE/api/transactions?direction=debit&type=transfer&q=gtbank" -H "$AUTH"
 
 `q` is escaped before it becomes a regular expression, so a search for `.*`
 matches the literal characters rather than every row.
+
+`cardId` backs the Cards screen, which shows a card statement — a bank transfer
+is not a card transaction and must not appear there. An unparseable id returns
+an empty list rather than silently dropping the filter, which would show the
+whole account under one card.
+
+```bash
+curl "$BASE/api/transactions?cardId=652f...&limit=20" -H "$AUTH"
+```
 
 Each row carries `fee`, `narration`, `counterpartyBankName`,
 `counterpartyBankCode` and `counterpartyLogoUrl` — enough to render the bank's
@@ -288,9 +324,14 @@ free. (`999`, the old internal code, still resolves — ledger rows and app buil
 written against it keep working.)
 
 `color` is the bank's brand colour, which the client paints as a fallback circle
-when a logo fails to load. `logoUrl` is absolute and derived from `slug` via
-`BANK_LOGO_BASE_URL`, so the whole image set can move hosts by changing one
-environment variable. Upload the images with `npm run banks:logos` — see
+when a logo fails to load.
+
+**`logoUrl` is `null` until the images are actually hosted.** It is derived from
+`slug` via `BANK_LOGO_BASE_URL`, and that variable has no default on purpose: a
+guessed URL that 404s is worse than no URL at all, because the client cannot
+tell "still loading" from "will never load" and so never falls back to the
+colour. Leave it empty and every `logoUrl` is `null`; set it once the images are
+up and they all resolve. Upload them with `npm run banks:logos` — see
 [scripts/upload-bank-logos.mjs](scripts/upload-bank-logos.mjs).
 
 ### `POST /api/transfers/resolve`
@@ -519,6 +560,413 @@ curl $BASE/api/pin/status -H "$AUTH"
 - The message is always `"Incorrect PIN"` — never "1 attempt remaining", which
   tells an attacker exactly how much room they have left.
 
+## Cards
+
+Every card is **simulated**. The BINs are test ranges, no card network is ever
+contacted, and nothing here can charge anyone. What the numbers *are* is
+structurally valid, because the app formats and validates them exactly as a real
+payment form would.
+
+### One of each type
+
+A user gets at most one virtual and one physical card, enforced by a unique
+index on `(userId, type)`. The index is the guarantee, not a "do they have one
+already?" check — two taps on a slow connection both pass that check, and only
+the index stops the second insert.
+
+| | Virtual | Physical |
+| --- | --- | --- |
+| Scheme | Mastercard (`5399…`) | Visa (`4539…`) |
+| Status on creation | `active` | `requested` |
+| Theme | `purple` | `dark` |
+| Delivery address | — | Required |
+
+A physical card starts as `requested` because a card that says "active" before
+it is in someone's hand invites them to try using it. It advances only through
+the admin panel — see [Admin](#admin-panel).
+
+### The PAN passes Luhn
+
+Luhn is the checksum every payment system runs before anything else: double
+every second digit from the right, subtract 9 from any result over 9, sum, and a
+valid number divides by 10. It catches single-digit typos and most
+transpositions, which is why a mistyped card number is rejected instantly rather
+than after a round trip. Generated in [lib/cards.ts](lib/cards.ts) with
+`crypto.randomInt` — a predictable card number is one someone else can guess.
+
+### PAN and CVV are encrypted, not hashed
+
+These are the one kind of secret here that **cannot** be hashed. A password is
+only ever compared, so bcrypt is right for it. A PAN has to be shown back to the
+cardholder, so it must be recoverable — which means encryption, and means
+`CARD_ENCRYPTION_KEY` is the only thing between a database dump and live card
+numbers.
+
+[lib/encryption.ts](lib/encryption.ts) uses **AES-256-GCM** with a fresh random
+IV per value, stored as `v1:iv:tag:ciphertext`. GCM rather than CBC because it is
+authenticated: tampering with stored ciphertext is detected on decrypt instead of
+silently yielding different plaintext. The `v1` prefix means the key can be
+rotated later without guessing how any given row was written.
+
+Both columns are also `select: false`, so a query that doesn't name them gets
+nothing back. Two independent barriers: a stray `Card.find()` returns no
+ciphertext, and a database dump returns no plaintext.
+
+> Changing `CARD_ENCRYPTION_KEY` makes every existing card unreadable. Treat it
+> as permanent.
+
+### `GET /api/cards`
+
+```bash
+curl $BASE/api/cards -H "$AUTH"
+# 200 { "cards": [ { "id": "652f...", "type": "virtual", "status": "active",
+#                    "scheme": "mastercard", "holderName": "ADEBAYO OGUNDIMU",
+#                    "last4": "4821", "maskedGroups": ["••••","••••","••••","4821"],
+#                    "expiryMonth": 12, "expiryYear": 2030,
+#                    "frozen": false, "theme": "purple", "createdAt": "..." } ] }
+```
+
+**No `pan`, no `cvv`.** Not merely omitted by the serialiser — they aren't in the
+document at all, because the schema marks them `select: false`. The list is
+fetched whenever a card screen renders; if it carried the PAN, every one of those
+responses would put live card numbers into logs, caches and app memory.
+
+### `POST /api/cards`
+
+```bash
+curl -X POST $BASE/api/cards -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"holderName":"Adebayo Ogundimu"}'
+# 201 { "card": { ... } }
+
+curl -X POST $BASE/api/cards -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"holderName":"Adebayo Ogundimu","type":"physical",
+       "deliveryAddress":"12 Allen Avenue, Ikeja, Lagos"}'
+# 201 { "card": { "type": "physical", "status": "requested", ... } }
+# 400 DELIVERY_ADDRESS_REQUIRED  — physical without an address
+# 409 CARD_LIMIT_REACHED         — already has one of that type
+```
+
+`type` defaults to `virtual`. `holderName` is capped at 26 characters, the limit
+ISO/IEC 7813 puts on the embossed name field.
+
+### `POST /api/cards/:id/details`
+
+Reveals the full number and CVV. A separate, PIN-protected call rather than a
+field on the card object.
+
+```bash
+curl -X POST $BASE/api/cards/652f.../details -H "$AUTH" \
+  -H 'Content-Type: application/json' -d '{"pin":"8317"}'
+# 200 { "details": { "pan": "5399...", "cvv": "417",
+#                    "expiryMonth": 12, "expiryYear": 2030, "holderName": "..." } }
+# 401 INVALID_PIN
+# 423 PIN_LOCKED
+```
+
+The PIN is verified **before** the card is loaded, with the same three-attempt
+lockout a payment gets — otherwise this would be a way to guess a PIN without the
+limit that protects the money. Rate-limited to **5 per hour**: there is no
+legitimate reason to read your own card number dozens of times an hour, and this
+is the endpoint worth brute-forcing. The response carries
+`Cache-Control: no-store`.
+
+### `POST /api/cards/:id/freeze`
+
+```bash
+curl -X POST $BASE/api/cards/652f.../freeze -H "$AUTH" \
+  -H 'Content-Type: application/json' -d '{"frozen":true}'
+# 200 { "card": { "frozen": true, ... } }
+```
+
+**No PIN, deliberately.** Freezing is what someone does the moment they think a
+card is compromised, often in a hurry — a PIN prompt means a person who has
+forgotten theirs cannot stop a card they believe is being used. It is also
+self-limiting: the worst an attacker can do with it is stop the victim's own card
+working, which is not a way to take money.
+
+A frozen card genuinely declines — see [the terminal](#adminterminal--the-merchant-simulator).
+
+---
+
+## Statistics
+
+### `GET /api/statistics?month=<ISO date>`
+
+```bash
+curl "$BASE/api/statistics?month=2026-08-01" -H "$AUTH"
+# 200 { "month": "2026-08-01T00:00:00.000Z",
+#       "totalSpentInCents": 124455000,
+#       "categories": [ { "key": "expenses", "amountInCents": 65000000 }, ... ],
+#       "transactions": [ { "id": "...", "label": "Shoprite Lekki",
+#                           "category": "expenses", "amountInCents": 20000000 } ] }
+```
+
+Aggregates that calendar month's **successful debits**. `transactions` is the top
+8 by amount, descending. Omit `month` for the current one; an unparseable value
+falls back to it rather than erroring, because the screen should still render.
+
+**Credits are excluded.** Money coming in isn't spending — counting top-ups would
+make the month someone funded their wallet look like their biggest spending month
+of the year. Pending debits are excluded too: this reports what happened, not
+what might.
+
+**All five categories are always returned, including zeroes.** The client draws a
+fixed set of bars, and a category that vanishes when it happens to be empty makes
+the chart change shape between months — which reads as a rendering bug rather
+than as "you spent nothing on transport".
+
+Month boundaries are UTC. The server's timezone is a deployment detail, and a
+boundary that moved on redeploy would silently reassign transactions.
+
+### Categories are stored, not derived
+
+`category` is written onto the `LedgerEntry` when it is created:
+
+| Type | Category |
+| --- | --- |
+| `electricity`, `airtime`, `data` | `utilities` |
+| `voucher`, `card` | `expenses` |
+| `transfer`, `fee`, `topup`, `reversal` | `others` |
+
+Deriving it at read time would mean this month's statistics silently rewrite last
+year's the moment the mapping changes. A category is a fact about how the
+transaction was categorised *then*, not a view of it now. The mapping lives in
+`categoryForType` in [models/LedgerEntry.ts](models/LedgerEntry.ts).
+
+---
+
+## Bill beneficiaries
+
+Phone numbers and meter numbers the user has actually paid. **Saved
+automatically after every successful bill payment** — there is no "save this
+number" button, because nobody remembers to save a meter number before they need
+it again, and the useful list is simply the ones they've used.
+
+```bash
+curl "$BASE/api/bill-beneficiaries?service=airtime" -H "$AUTH"
+# 200 { "beneficiaries": [ { "id": "...", "service": "airtime", "label": "08031234567",
+#                            "identifier": "08031234567", "provider": "MTN",
+#                            "lastUsedAt": "..." } ] }
+
+curl -X DELETE $BASE/api/bill-beneficiaries/652f... -H "$AUTH"
+# 200 { "message": "Saved number removed" }
+```
+
+Unique on `(userId, service, identifier)` — paying the same number twice updates
+one row. Keyed on the service too, because the same 11 digits can legitimately be
+both an airtime and a data recipient, and users think of those as two saved
+things. The label is set on insert only, so renaming one to "Mum" survives the
+next payment.
+
+The upsert never throws: it runs after the money has moved, so a failure there
+must not turn a successful purchase into an error.
+
+---
+
+## Disputes, profile and closure
+
+### `POST /api/disputes`
+
+```bash
+curl -X POST $BASE/api/disputes -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"transactionId":"652f...","reason":"I did not authorise this",
+       "note":"Card was in my pocket"}'
+# 201 { "report": { "id": "...", "reference": "SWB-8F3A2C91", "status": "open", ... } }
+# 404 TRANSACTION_NOT_FOUND   — not yours, or doesn't exist
+# 409 DISPUTE_ALREADY_OPEN    — same transaction reported twice
+```
+
+Scoped to the caller's own transactions, so another user's id reads as "not
+found" rather than confirming it exists. Emits a "Report received" notification
+carrying the reference. `GET /api/disputes` lists the caller's reports.
+
+Filing a dispute deliberately **does not move money**. Whether a transaction was
+fraudulent is a judgement about the world outside the database, and a system that
+reverses on request is a system that refunds anyone who asks twice.
+
+### `POST /api/account/closure-request`
+
+```bash
+curl -X POST $BASE/api/account/closure-request -H "$AUTH" \
+  -H 'Content-Type: application/json' -d '{"reason":"Moving to another bank"}'
+# 202 { "message": "We've received your request to close your account. ..." }
+```
+
+**Flags the account for review. It deletes nothing.** AML rules require
+transaction records to be retained for years after an account closes, so "close
+my account" can never mean "erase my history". It also shouldn't be automatic:
+closing an account with a live balance, a pending transfer or an open dispute
+would strand money, and only a human should decide that.
+
+That is also what makes the endpoint safe — a stolen session can file a request,
+but it cannot destroy the evidence of what it did.
+
+`202`, not `200`: the request is accepted and nothing has happened yet. `200`
+would imply the account is closed.
+
+### `POST /api/users/avatar`
+
+```bash
+curl -X POST $BASE/api/users/avatar -H "$AUTH" -F 'file=@me.jpg'
+# 200 { "user": { "id": "...", "fullName": "...", "email": "...",
+#                 "phone": "08031234567", "avatarUrl": "https://res.cloudinary.com/..." } }
+# 415 UNSUPPORTED_MEDIA_TYPE   — not JPEG, PNG or WebP
+# 413 FILE_TOO_LARGE           — over 5MB
+# 503 UPLOADS_UNAVAILABLE      — Cloudinary not configured
+
+curl -X DELETE $BASE/api/users/avatar -H "$AUTH"
+```
+
+Transformed to **512×512, face-cropped** on upload. A phone camera sends a 4MB
+photo for what the app renders in a 44pt circle, so the resize happens once here
+rather than on every device that ever loads it. `g_face` centres on a detected
+face and falls back to the image centre, so a portrait isn't cropped to a
+forehead.
+
+Type and size are checked **before** the bytes are buffered — `file.size` comes
+from the multipart headers, so rejecting on it costs nothing, whereas buffering a
+500MB upload and then measuring it is how one request exhausts a function's
+memory. The byte count is re-checked after buffering, because the header is a
+claim and the actual length is the fact.
+
+`avatarUrl` appears on every user payload: `/api/auth/me`,
+`/api/auth/verify-code`, transaction counterparties and beneficiaries.
+
+---
+
+## Admin panel
+
+At **`/admin`**, behind `ADMIN_TOKEN`. These stand in for systems a bank has and
+a customer never touches.
+
+```bash
+export ADMIN='Authorization: Bearer <ADMIN_TOKEN>'
+```
+
+### Why it is not a role on the User model
+
+A customer JWT can never reach these endpoints, and no flag on a user record can
+grant access. If admin power were a boolean on a customer document, then every
+path that can write to a user document becomes a potential privilege escalation.
+Here the only credential is an environment variable the application itself cannot
+change.
+
+The pages authenticate with an httpOnly, `SameSite=Strict`, 8-hour cookie set by
+`POST /api/admin/session`. The token is compared in **constant time** —
+`===` returns as soon as two bytes differ, and that timing difference is enough
+to recover a token one character at a time.
+
+Every server action behind the pages re-checks the session itself. A server
+action is a POST endpoint anyone can call once they know its id; it is *not*
+protected by the fact that the page rendering it was.
+
+> This is the right shape for a portfolio project. A real deployment would put
+> SSO, per-operator identity and an audit trail of who did what in front of it —
+> a shared bearer token cannot tell you which operator credited an account.
+
+### `/admin/users`
+
+Name, email, phone, account number, derived balance, created date. Search by
+name, email or account number. Balances are aggregated in one query for the whole
+page, not one per row.
+
+### `/admin/cards`
+
+Every card with its owner, type, last4, status and frozen state. The PAN is never
+loaded here — only `last4`, which is stored in the clear precisely so a list
+doesn't need the encryption key.
+
+Physical cards get a control to advance delivery:
+
+```bash
+curl -X POST $BASE/api/admin/cards/652f.../status -H "$ADMIN" \
+  -H 'Content-Type: application/json' -d '{"status":"shipped"}'
+# 200 { "card": { "status": "shipped", ... } }
+# 422 INVALID_STATUS_TRANSITION
+```
+
+**Forwards only: `requested` → `shipped` → `active`.** A delivered card cannot go
+back to being in transit, and one that never shipped cannot arrive. The rule is a
+transition table in [models/Card.ts](models/Card.ts), so the API route, the server
+action and the UI all read the same source — the page can't offer a button the
+server would reject. Each change writes a notification to the cardholder.
+
+A customer calling this gets `401`. Delivery status is a claim about the physical
+world; an endpoint that let customers set it would let anyone mark their own
+unposted card delivered and start using it.
+
+### `/admin/terminal` — the merchant simulator
+
+Pick a user, pick their card, enter a merchant and an amount, authorise. This
+stands in for a POS terminal talking to the card network.
+
+```bash
+curl -X POST $BASE/api/admin/cards/652f.../authorize -H "$ADMIN" \
+  -H 'Content-Type: application/json' \
+  -d '{"merchant":"Shoprite Lekki","amountInCents":4250000}'
+# 201 { "approved": true, "transaction": { "type": "card", "cardId": "652f...",
+#                                          "category": "expenses", ... } }
+```
+
+**The declines are the product:**
+
+| Condition | Status | Code |
+| --- | --- | --- |
+| Cardholder froze the card | 422 | `CARD_FROZEN` |
+| Card not delivered yet | 422 | `CARD_INACTIVE` |
+| Account frozen | 422 | `ACCOUNT_FROZEN` |
+| Balance short | 422 | `INSUFFICIENT_FUNDS` |
+
+The freeze button is meaningless unless a frozen card actually stops a payment.
+That is the whole reason this page exists.
+
+Admin-only for a reason that isn't cosmetic: a customer endpoint that charges a
+card is a customer endpoint that can charge **any** card, and no amount of
+validation makes that safe. In a real system this request arrives from the card
+scheme, and the cardholder is not the one making it.
+
+On approval the debit goes through the same `postDebitWithFee` path as every
+other movement — no card-specific write, no stored balance to adjust. No
+idempotency key either: each tap of a physical terminal is a genuinely separate
+authorisation, and collapsing two identical ones would hide a real double charge
+rather than prevent one.
+
+### `/admin/disputes`
+
+Open reports first, oldest first within that, with the disputed transaction
+alongside.
+
+```bash
+curl -X POST $BASE/api/admin/disputes/652f.../resolve -H "$ADMIN"
+# 200 { "report": { "status": "resolved", ... } }
+```
+
+Resolving closes the case and notifies the customer. It **does not move money**.
+If an investigation concludes someone should be refunded, that is a separate
+compensating ledger entry — keeping the two apart means closing a case can never
+accidentally pay someone, and a refund always has its own auditable row.
+
+Resolving an already-resolved report is a success, not an error: two operators
+clicking the same row shouldn't produce a failure for the second one.
+
+### `/admin/topups`
+
+Credits an account without a payment provider — how a demo account gets money.
+
+```bash
+curl -X POST $BASE/api/admin/topups -H "$ADMIN" \
+  -H 'Content-Type: application/json' \
+  -d '{"userId":"652f...","amountInCents":5000000,"narration":"Demo funding"}'
+# 201 { "transaction": { ... } }
+```
+
+This is the one operation in the system that creates money from nothing, which is
+exactly why it sits behind `ADMIN_TOKEN`. A real deployment would make it a
+treasury operation with dual authorisation — one person requests, another
+approves.
+
+---
+
 ### Error codes
 
 The client branches on `error.code`:
@@ -540,6 +988,20 @@ The client branches on `error.code`:
 | `FILE_TOO_LARGE` | 413 | Avatar over 5MB |
 | `UPLOADS_UNAVAILABLE` | 503 | Cloudinary isn't configured |
 | `NOTIFICATION_NOT_FOUND` | 404 | No such notification for this user |
+| `CARD_LIMIT_REACHED` | 409 | Already has a card of that type |
+| `CARD_NOT_FOUND` | 404 | No such card for this user |
+| `CARD_FROZEN` | 422 | Authorisation declined — cardholder froze the card |
+| `CARD_INACTIVE` | 422 | Authorisation declined — card not delivered yet |
+| `DELIVERY_ADDRESS_REQUIRED` | 400 | Physical card requested without an address |
+| `INVALID_STATUS_TRANSITION` | 422 | Delivery status only moves forwards |
+| `NOT_A_PHYSICAL_CARD` | 422 | Virtual cards have no delivery status |
+| `ISSUING_UNAVAILABLE` | 503 | `CARD_ENCRYPTION_KEY` isn't configured |
+| `DISPUTE_ALREADY_OPEN` | 409 | That transaction is already reported |
+| `TRANSACTION_NOT_FOUND` | 404 | No such transaction for this user |
+| `BILL_BENEFICIARY_NOT_FOUND` | 404 | No such saved number for this user |
+| `ADMIN_UNAUTHORIZED` | 401 | Missing or wrong `ADMIN_TOKEN` |
+| `VALIDATION_ERROR` | 400 | Body failed its schema; message is the first issue |
+| `ADMIN_NOT_CONFIGURED` | 503 | `ADMIN_TOKEN` isn't set on this deployment |
 
 ### Shared constants
 
@@ -548,29 +1010,99 @@ The client branches on `error.code`:
 hard-codes the same numbers — change one here and change it there in the same
 commit, or the client will accept an amount the server then rejects.
 
+## Backfilling phone numbers
+
+Signup collects a phone number, but accounts created before it did have none —
+and the app pre-fills "buy airtime for myself" from that field, so those users
+can't use the feature at all.
+
+```bash
+npm run phones:backfill -- --dry-run   # show what would change
+npm run phones:backfill                # apply
+```
+
+### Generated numbers are flagged, not passed off as real
+
+Every backfilled row gets `phonePlaceholder: true`, and that flag is the point of
+the migration rather than a detail of it.
+
+A generated number is a **plausible Nigerian number that belongs to somebody
+else**. Writing one silently would leave an existing user one tap away from
+topping up a stranger's line, with nothing on screen to suggest the number
+wasn't theirs. Flagged, the client can show it but ask them to confirm before
+spending anything.
+
+`phonePlaceholder` is returned on every user payload — `/api/auth/me`,
+`/api/auth/verify-code`, `PATCH /api/users/phone` — and is `false` for anyone who
+signed up normally.
+
+### It repairs invalid numbers too, not just missing ones
+
+The migration rewrites any row whose phone fails `phoneNumberSchema`, whatever
+put it there. A stored number the API rejects is worse than none: the user can't
+use the airtime pre-fill and gets a validation error instead of a helpful
+prompt, and nothing on the account hints at why.
+
+The script proves its own generator against that regex before touching anything,
+and reads each row back after writing it. A migration that writes values its own
+validation rejects does silent damage that only surfaces much later.
+
+Run `--dry-run` first — it reports how many rows are missing versus invalid.
+
+### The number is derived, not random
+
+It comes from a SHA-256 of the user's `_id`, so the same account always gets the
+same number and re-running never reassigns anyone. The migration only touches
+rows with no phone at all, so a user who has since set their own keeps it.
+
+Generated numbers use the same prefixes `phoneNumberSchema` accepts, so a
+backfilled value passes exactly the validation a user-entered one does — a
+migration that writes values its own API would reject is a trap for later.
+
+### `PATCH /api/users/phone`
+
+How a user replaces the generated number with their real one. Setting it clears
+`phonePlaceholder`, so the app stops asking.
+
+```bash
+curl -X PATCH $BASE/api/users/phone -H "$AUTH" \
+  -H 'Content-Type: application/json' -d '{"phone":"08055512345"}'
+# 200 { "user": { "id": "...", "phone": "08055512345", "phonePlaceholder": false, ... } }
+# 400 VALIDATION_ERROR — not a valid Nigerian mobile number
+```
+
+No PIN: a phone number isn't a credential here. Nothing is sent to it, and no
+login or reset flow uses it — it's a convenience field, and the user still
+confirms the recipient on the purchase screen itself.
+
 ## Seed data
 
 ```bash
-npm run seed
+npm run seed:demo
 ```
 
-Creates a demo user matching the app's mock fixtures, so the screens look right
-the moment they point at this backend:
+Seeds one fully-populated demo user, so every screen has real data:
 
 | | |
 | --- | --- |
 | email | `demo@swiftbank.ng` |
-| password | `swiftbank123` |
-| transaction PIN | `5382` |
-| account number | `0114523789` |
-| balance | ₦1,729,892.50 |
-| | 4 beneficiaries, ~20 transactions over 3 months |
+| password | `demo12345` |
+| transaction PIN | `8317` |
+| phone | `08031234567` |
+| account number | `8031234567` |
+| balance | ~₦497,775.00 |
 
-The balance is **built from real ledger entries**, not written as a number — the
-script aggregates the ledger afterwards and exits non-zero if the derived total
-doesn't equal the target. Re-running rebuilds only this user's data.
+Plus **26 transactions across three months** spanning every category, an active
+virtual card, 4 transfer beneficiaries, 2 bill beneficiaries, and 3 unread
+notifications so the bell has a badge.
 
-Override with `SEED_EMAIL`, `SEED_PASSWORD`, `SEED_PIN`.
+The balance is **built from real ledger entries**, never written as a number —
+the account has no balance field to write it to. Re-running wipes and rebuilds
+only this user's data, so it's safe to run repeatedly while working on a screen.
+
+The card is skipped unless `CARD_ENCRYPTION_KEY` is set.
+
+The older `npm run seed` still creates the original fixture user.
 
 ## Managing test users and balances
 

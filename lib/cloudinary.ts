@@ -70,7 +70,10 @@ export async function uploadAvatar(
           invalidate: true,
           resource_type: "image",
           transformation: [
-            { width: 400, height: 400, crop: "fill", gravity: "face" },
+            // 512×512 square. A phone camera sends a 4MB photo for what the app
+            // renders in a 44pt circle, so the resize happens once here rather
+            // than on every device that ever loads it.
+            { width: 512, height: 512, crop: "fill", gravity: "face" },
             { quality: "auto", fetch_format: "auto" },
           ],
         },

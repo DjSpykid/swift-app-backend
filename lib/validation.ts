@@ -27,9 +27,22 @@ export const codeSchema = z
 
 export const purposeSchema = z.enum(CODE_PURPOSES);
 
+/**
+ * Nigerian mobile number. The prefix list is the set of network codes actually
+ * in issue — a plain 11-digit check would accept a landline or a typo'd prefix
+ * that no network will ever deliver airtime to.
+ */
+export const phoneNumberSchema = z
+  .string()
+  .trim()
+  .regex(/^0(70|71|80|81|90|91)\d{8}$/, "Please enter a valid Nigerian phone number.");
+
+export const updatePhoneSchema = z.object({ phone: phoneNumberSchema });
+
 export const signupSchema = z.object({
   fullName: fullNameSchema,
   email: emailSchema,
+  phone: phoneNumberSchema,
   password: passwordSchema,
 });
 
@@ -173,3 +186,71 @@ export function billSchemaFor(service: keyof typeof billMetaSchemas) {
     meta: billMetaSchemas[service],
   });
 }
+
+// ---------------------------------------------------------------------------
+// Phase 3 — cards, statistics, disputes, admin
+// ---------------------------------------------------------------------------
+
+export const createCardSchema = z.object({
+  holderName: z
+    .string()
+    .trim()
+    .min(2, "Please enter the name to print on the card.")
+    .max(26, "That name is too long for a card."), // ISO/IEC 7813 caps the field at 26
+  type: z.enum(["virtual", "physical"]).default("virtual"),
+  deliveryAddress: z
+    .string()
+    .trim()
+    .min(10, "Please enter a full delivery address.")
+    .max(200, "That address is too long.")
+    .optional(),
+});
+
+export const freezeCardSchema = z.object({
+  // Not `.coerce`: a client sending the string "false" means it has a bug, and
+  // coercing it to `true` would silently unfreeze a card someone froze on purpose.
+  frozen: z.boolean({ message: "Please say whether the card should be frozen." }),
+});
+
+export const disputeSchema = z.object({
+  transactionId: z.string().trim().min(1, "Please choose a transaction."),
+  reason: z
+    .string()
+    .trim()
+    .min(3, "Please tell us what went wrong.")
+    .max(200, "Please keep the reason under 200 characters."),
+  note: z.string().trim().max(1000, "That note is too long.").optional(),
+});
+
+export const closureRequestSchema = z.object({
+  reason: z.string().trim().max(500, "That reason is too long.").optional(),
+});
+
+export const billBeneficiaryServiceSchema = z.enum([
+  "airtime",
+  "data",
+  "electricity",
+  "voucher",
+]);
+
+/** Admin: advancing a physical card through delivery. */
+export const adminCardStatusSchema = z.object({
+  status: z.enum(["shipped", "active"]),
+});
+
+/** Admin: the merchant terminal simulator. */
+export const adminAuthorizeSchema = z.object({
+  merchant: z
+    .string()
+    .trim()
+    .min(2, "Enter a merchant name.")
+    .max(60, "That merchant name is too long."),
+  amountInCents: amountInKoboSchema,
+});
+
+/** Admin: crediting a demo account. */
+export const adminTopupSchema = z.object({
+  userId: z.string().trim().min(1, "Choose a user."),
+  amountInCents: amountInKoboSchema,
+  narration: z.string().trim().max(100).optional(),
+});

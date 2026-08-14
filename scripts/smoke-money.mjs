@@ -54,7 +54,7 @@ const uuid = () => crypto.randomUUID();
 async function newUser(label) {
   const email = `money.${label}.${Date.now()}.${crypto.randomInt(1e6)}@example.com`;
   const password = "supersecret123";
-  await call("/api/auth/signup", { body: { fullName: `Money ${label}`, email, password } });
+  await call("/api/auth/signup", { body: { fullName: `Money ${label}`, email, phone: "080" + String(crypto.randomInt(1e7, 1e8)), password } });
 
   const code = await db
     .collection("verificationcodes")

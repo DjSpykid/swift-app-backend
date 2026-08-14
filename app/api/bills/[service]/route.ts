@@ -6,6 +6,7 @@ import { MAX_TRANSFER, MIN_TRANSFER } from "@/lib/config";
 import { getBalanceInKobo, publicTransactionDetail, requireAccount } from "@/lib/ledger";
 import { deliverService, discoName, type BillService } from "@/lib/simulation";
 import { billPaidNotification } from "@/lib/notifications";
+import { rememberBillBeneficiary } from "@/lib/billBeneficiaries";
 import {
   assertSufficientFunds,
   findByIdempotencyKey,
@@ -98,6 +99,10 @@ export const POST = withErrorHandling<Ctx>(async (req, ctx) => {
     idempotencyKey: body.idempotencyKey,
     notification: billPaidNotification(body.amountInCents, description),
   });
+
+  // Saved for next time, after the money moved — a failure here must never turn
+  // a completed purchase into an error the user sees.
+  await rememberBillBeneficiary(user._id, service, body.meta as Record<string, unknown>);
 
   return json({ transaction: publicTransactionDetail(entry) }, { status: 201, origin });
 });

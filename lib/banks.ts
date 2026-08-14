@@ -61,15 +61,21 @@ const REGISTRY: readonly Bank[] = [
 ] as const;
 
 /**
- * Absolute logo URL for a slug.
+ * Absolute logo URL for a slug, or null when no logo host is configured.
  *
  * Built from `BANK_LOGO_BASE_URL` so the images can move — Cloudinary folder,
  * S3 bucket, or a CDN — without touching this file. The client needs an
  * absolute URL because a mobile app has no origin to resolve a relative one
  * against.
+ *
+ * Returning null rather than a guessed URL is the point: the app renders the
+ * bank's brand colour as a fallback, and it can only do that if it's told there
+ * is no logo. A URL that 404s leaves it waiting for an image that never comes.
  */
-export function bankLogoUrl(slug: string): string {
-  return `${env.BANK_LOGO_BASE_URL.replace(/\/+$/, "")}/${slug}.png`;
+export function bankLogoUrl(slug: string): string | null {
+  const base = env.BANK_LOGO_BASE_URL;
+  if (!base) return null;
+  return `${base.replace(/\/+$/, "")}/${slug}.png`;
 }
 
 /** The wire shape. `GET /api/banks` returns exactly this. */

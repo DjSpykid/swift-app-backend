@@ -13,7 +13,11 @@
     "smoke:phase3": "node --env-file=.env.local scripts/smoke-phase3.mjs",
     "credit": "node scripts/credit.mjs",
     "user:create": "node scripts/create-user.mjs",
-    "banks:logos": "node --env-file=.env.local scripts/upload-bank-logos.mjs"
+    "banks:logos": "node --env-file=.env.local scripts/upload-bank-logos.mjs",
+    "seed:demo": "node --env-file=.env.local scripts/seed-demo.mjs",
+    "smoke:cards": "node --env-file=.env.local scripts/smoke-cards.mjs",
+    "phones:backfill": "node --env-file=.env.local scripts/backfill-phones.mjs",
+    "smoke:phones": "node --env-file=.env.local scripts/smoke-phones.mjs"
   },
   "keywords": [],
   "author": "",

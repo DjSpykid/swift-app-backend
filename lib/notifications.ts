@@ -98,6 +98,56 @@ export function topupNotification(amountInKobo: number) {
   };
 }
 
+// --- cards ---
+
+export function cardCreatedNotification(type: "virtual" | "physical", last4: string) {
+  return type === "virtual"
+    ? {
+        title: "Virtual card ready",
+        body: `Your virtual card ending ${last4} is active and ready to use.`,
+        type: "system" as const,
+      }
+    : {
+        title: "Card requested",
+        body: `Your physical card ending ${last4} has been requested. We'll let you know when it ships.`,
+        type: "system" as const,
+      };
+}
+
+export function cardShippedNotification(last4: string) {
+  return {
+    title: "Card shipped",
+    body: `Your card ending ${last4} is on its way. Delivery usually takes 3–5 working days.`,
+    type: "system" as const,
+  };
+}
+
+export function cardDeliveredNotification(last4: string) {
+  return {
+    title: "Card delivered",
+    body: `Your card ending ${last4} has been delivered and is now active.`,
+    type: "system" as const,
+  };
+}
+
+export function cardPaymentNotification(amountInKobo: number, merchant: string, last4: string) {
+  return {
+    title: "Card payment",
+    body: `${formatNaira(amountInKobo)} at ${merchant} on your card ending ${last4}`,
+    type: "debit" as const,
+  };
+}
+
+// --- disputes ---
+
+export function disputeReceivedNotification(reference: string) {
+  return {
+    title: "Report received",
+    body: `We're looking into your report on ${reference}. We'll be in touch within 3 working days.`,
+    type: "system" as const,
+  };
+}
+
 // Security events. These are written even though the user just performed the
 // action — the point is that the *other* person sees it if it wasn't them.
 export const pinChangedNotification = {

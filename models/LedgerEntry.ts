@@ -8,10 +8,43 @@ export const LEDGER_TYPES = [
   "data",
   "electricity",
   "voucher",
+  "card",
   "reversal",
 ] as const;
 
 export type LedgerType = (typeof LEDGER_TYPES)[number];
+
+export const SPEND_CATEGORIES = [
+  "expenses",
+  "utilities",
+  "subscription",
+  "transport",
+  "others",
+] as const;
+
+export type SpendCategory = (typeof SPEND_CATEGORIES)[number];
+
+/**
+ * The category a given kind of spending falls under.
+ *
+ * Resolved once, when the entry is WRITTEN, and stored on the row. Deriving it
+ * at read time would mean this month's statistics silently rewrite last year's
+ * the moment the mapping changes — a category is a fact about the transaction
+ * as it was categorised then, not a view of it now.
+ */
+export function categoryForType(type: LedgerType): SpendCategory {
+  switch (type) {
+    case "electricity":
+    case "airtime":
+    case "data":
+      return "utilities";
+    case "voucher":
+    case "card":
+      return "expenses";
+    default:
+      return "others";
+  }
+}
 
 export const LEDGER_STATUSES = ["pending", "successful", "failed", "reversed"] as const;
 
@@ -42,6 +75,14 @@ const ledgerEntrySchema = new Schema(
       },
     },
     type: { type: String, required: true, enum: LEDGER_TYPES },
+    /**
+     * Which spending bucket this falls in. Stored rather than derived — see
+     * `categoryForType`. Defaulted so rows written before the field existed
+     * still aggregate rather than dropping out of the totals.
+     */
+    category: { type: String, required: true, enum: SPEND_CATEGORIES, default: "others" },
+    /** Set when the entry came from a card authorisation. */
+    cardId: { type: Schema.Types.ObjectId, ref: "Card" },
     counterpartyName: { type: String, required: true },
     counterpartyAccountNumber: { type: String },
     counterpartyBankName: { type: String },
@@ -81,6 +122,12 @@ const ledgerEntrySchema = new Schema(
 
 // The settlement sweep: pending rows whose hold has elapsed.
 ledgerEntrySchema.index({ accountId: 1, status: 1, settlesAt: 1 });
+
+// The card statement: one card's entries, newest first.
+ledgerEntrySchema.index({ cardId: 1, occurredAt: -1 });
+
+// The statistics aggregation: one account's successful debits in a date range.
+ledgerEntrySchema.index({ accountId: 1, direction: 1, status: 1, occurredAt: -1 });
 
 // The transaction list's sort key: newest first, scoped to one account.
 ledgerEntrySchema.index({ accountId: 1, occurredAt: -1, _id: -1 });

@@ -1,0 +1,177 @@
+/**
+ * Admin panel styling — internal ops tooling, not a customer surface.
+ *
+ * Deliberately plain: dense tables, obvious buttons, no decoration. The people
+ * using this are scanning rows and clicking one control, and anything that
+ * makes a destructive action look friendly is a hazard rather than a feature.
+ */
+
+:root {
+  --bg: #0f1214;
+  --panel: #171c1f;
+  --panel-2: #1e2529;
+  --line: #2b3438;
+  --text: #e6eaec;
+  --muted: #8e9a9f;
+  --accent: #4fbf92;
+  --accent-ink: #062018;
+  --danger: #e07a6b;
+  --warn: #d6a254;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+body.admin {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.admin-shell { display: flex; min-height: 100vh; }
+
+.admin-nav {
+  width: 200px;
+  flex-shrink: 0;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  padding: 20px 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-brand {
+  padding: 0 20px 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  font-size: 15px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 12px;
+}
+.admin-brand span { color: var(--accent); }
+.admin-brand small {
+  display: block;
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+
+.admin-nav a {
+  display: block;
+  padding: 8px 20px;
+  color: var(--muted);
+  text-decoration: none;
+  border-left: 2px solid transparent;
+}
+.admin-nav a:hover { color: var(--text); background: var(--panel-2); }
+.admin-nav a.active { color: var(--accent); border-left-color: var(--accent); background: var(--panel-2); }
+.admin-nav a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.admin-nav form { margin-top: auto; padding: 12px 20px 0; }
+
+.admin-main { flex: 1; padding: 28px 32px 60px; min-width: 0; }
+
+.admin-main h1 {
+  font-size: 22px;
+  font-weight: 650;
+  margin: 0 0 4px;
+  letter-spacing: -0.01em;
+}
+.admin-main .sub { color: var(--muted); margin: 0 0 24px; max-width: 70ch; }
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 18px 20px;
+  margin-bottom: 20px;
+}
+.card h2 { font-size: 15px; margin: 0 0 14px; font-weight: 650; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; background: var(--panel); }
+th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: var(--panel-2);
+}
+tr:last-child td { border-bottom: none; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.mono { font-family: var(--mono); font-size: 12.5px; }
+
+.pill {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: var(--panel-2);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.pill.ok { color: var(--accent); border-color: #1d4d3b; background: #12261f; }
+.pill.warn { color: var(--warn); border-color: #4a3a1c; background: #241c0f; }
+.pill.bad { color: var(--danger); border-color: #4d2b25; background: #291815; }
+
+input, select, textarea {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 4px;
+  padding: 7px 10px;
+  font: inherit;
+  min-width: 0;
+}
+input:focus, select:focus, textarea:focus, button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+
+button {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: none;
+  border-radius: 4px;
+  padding: 7px 14px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover { filter: brightness(1.08); }
+button.ghost {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--line);
+  font-weight: 500;
+}
+button.ghost:hover { background: var(--panel-2); }
+
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+.row > div { flex: 1 1 160px; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+
+.alert {
+  padding: 10px 14px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  margin-bottom: 16px;
+}
+.alert.ok { border-color: #1d4d3b; background: #12261f; color: var(--accent); }
+.alert.bad { border-color: #4d2b25; background: #291815; color: var(--danger); }
+
+.empty { padding: 28px; text-align: center; color: var(--muted); }
+
+/* The login screen, which has no shell around it. */
+.login-wrap { display: grid; place-items: center; min-height: 100vh; padding: 20px; }
+.login-box { width: 100%; max-width: 340px; }
+.login-box .card { margin: 0; }
+.login-box button { width: 100%; margin-top: 12px; }

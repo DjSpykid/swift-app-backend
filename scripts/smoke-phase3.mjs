@@ -59,7 +59,7 @@ async function makeUser(label) {
   const email = `p3.${label}.${Date.now()}.${crypto.randomInt(1e6)}@example.com`;
   const password = "supersecret123";
   const fullName = `Phase3 ${label}`;
-  await call("/api/auth/signup", { body: { fullName, email, password } });
+  await call("/api/auth/signup", { body: { fullName, email, phone: "080" + String(crypto.randomInt(1e7, 1e8)), password } });
 
   const known = "424242";
   await db.collection("verificationcodes").updateOne(
@@ -95,7 +95,13 @@ console.log("\nbanks");
 
   const gt = banks.find((b) => b.name === "GTBank");
   check("includes GTBank with slug + colour", gt?.slug === "gtbank" && /^#[0-9A-F]{6}$/i.test(gt?.color ?? ""), gt);
-  check("logoUrl is absolute", /^https?:\/\//.test(gt?.logoUrl ?? ""), gt?.logoUrl);
+  // Null until the logos are actually hosted (BANK_LOGO_BASE_URL). A URL that
+  // 404s is worse than none — the client can't fall back to the brand colour.
+  check(
+    "logoUrl is an absolute URL or null, never a broken guess",
+    gt?.logoUrl === null || /^https?:\/\//.test(gt?.logoUrl ?? ""),
+    gt?.logoUrl
+  );
 
   for (const name of ["Opay", "PalmPay", "Kuda Bank", "Moniepoint MFB"]) {
     check(`includes ${name}`, banks.some((b) => b.name === name));
@@ -196,7 +202,11 @@ let externalTxn;
   check("charges the ₦25 fee", externalTxn?.fee?.amountInCents === 2_500, externalTxn?.fee);
   check("carries bank code", externalTxn?.counterpartyBankCode === "058", externalTxn?.counterpartyBankCode);
   check("carries bank name", externalTxn?.counterpartyBankName === "GTBank", externalTxn?.counterpartyBankName);
-  check("carries a logo url", /^https?:\/\//.test(externalTxn?.counterpartyLogoUrl ?? ""), externalTxn?.counterpartyLogoUrl);
+  check(
+    "logo url is a URL or null, never a broken guess",
+    externalTxn?.counterpartyLogoUrl === null || /^https?:\/\//.test(externalTxn?.counterpartyLogoUrl ?? ""),
+    externalTxn?.counterpartyLogoUrl
+  );
   check("keeps the narration", externalTxn?.narration === "rent", externalTxn?.narration);
 
   // Balance must already reflect it: pending DEBITS are subtracted.
@@ -279,7 +289,11 @@ console.log("\nbeneficiaries carry bankCode");
   const saved = res.body?.beneficiaries ?? [];
   check("transfer auto-saved the recipient", saved.length > 0, saved.length);
   check("every beneficiary has a bankCode", saved.every((b) => Boolean(b.bankCode)), saved);
-  check("every beneficiary has a bank logo", saved.every((b) => Boolean(b.bankLogoUrl)), saved.map((b) => b.bankLogoUrl));
+  check(
+    "bankLogoUrl is a URL or null, never a broken guess",
+    saved.every((b) => b.bankLogoUrl === null || /^https?:\/\//.test(b.bankLogoUrl)),
+    saved.map((b) => b.bankLogoUrl)
+  );
 
   const gt = saved.find((b) => b.bankName === "GTBank");
   check("external recipient stored code 058", gt?.bankCode === "058", gt);

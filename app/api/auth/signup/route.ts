@@ -14,7 +14,7 @@ export const OPTIONS = preflight;
 export const POST = withErrorHandling(async (req) => {
   await rateLimit(req, { name: "signup", limit: 5, windowMs: 15 * 60 * 1000 });
 
-  const { fullName, email, password } = await parseBody(req, signupSchema);
+  const { fullName, email, phone, password } = await parseBody(req, signupSchema);
 
   await connectDB();
 
@@ -30,7 +30,7 @@ export const POST = withErrorHandling(async (req) => {
   const passwordHash = await hashPassword(password);
 
   try {
-    await User.create({ fullName, email, passwordHash, isVerified: false });
+    await User.create({ fullName, email, phone, passwordHash, isVerified: false });
   } catch (err) {
     // The unique index is the real guard — two concurrent signups can both pass
     // the findOne check above.
