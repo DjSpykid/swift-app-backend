@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { requireAuth } from "@/lib/auth";
 import { ensureAccount, publicTransactionDetail } from "@/lib/ledger";
 import { settleDueEntries } from "@/lib/settlement";
+import { primeBankLogos } from "@/lib/banks";
 import { LedgerEntry } from "@/models/LedgerEntry";
 import { findFeeFor, findInternalAccount } from "@/lib/transfers";
 import { User } from "@/models/User";
@@ -28,6 +29,7 @@ export const GET = withErrorHandling<Ctx>(async (req, ctx) => {
   // The receipt screen is where someone watches a pending transfer complete, so
   // settle before reading rather than after.
   await settleDueEntries(account._id, user._id);
+  await primeBankLogos();
 
   // Scoped to the caller's account, so an id from someone else's ledger reads
   // as "not found" rather than leaking that it exists.

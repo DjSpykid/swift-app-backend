@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { isAdminSession } from "@/lib/adminAuth";
 import { listCards } from "@/lib/adminData";
-import { AdminShell } from "../AdminShell";
+import { AdminShell, Stat } from "../AdminShell";
 import { advanceCardStatus } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -28,15 +28,21 @@ export default async function AdminCardsPage({
       title="Cards"
       subtitle="Every issued card. Physical cards advance through delivery here — requested, then shipped, then active. This is ops plus a courier webhook, never something a customer can call."
     >
-      {ok ? <div className="alert ok">{ok}</div> : null}
-      {error ? <div className="alert bad">{error}</div> : null}
+      {ok ? <div className="alert ok"><strong>Done.</strong> {ok}</div> : null}
+      {error ? <div className="alert bad"><strong>Blocked.</strong> {error}</div> : null}
+
+      <div className="stats">
+        <Stat label="Cards issued" value={cards.length} />
+        <Stat label="Active" value={cards.filter((c) => c.status === "active" && !c.frozen).length} tone="ok" />
+        <Stat label="Awaiting delivery" value={cards.filter((c) => c.status !== "active").length} tone={cards.some((c) => c.status !== "active") ? "warn" : undefined} />
+        <Stat label="Frozen" value={cards.filter((c) => c.frozen).length} tone={cards.some((c) => c.frozen) ? "bad" : undefined} />
+      </div>
 
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Cardholder</th>
-              <th>Email</th>
               <th>Type</th>
               <th>Scheme</th>
               <th>Number</th>
@@ -48,7 +54,10 @@ export default async function AdminCardsPage({
           <tbody>
             {cards.length === 0 ? (
               <tr>
-                <td colSpan={8} className="empty">No cards issued yet.</td>
+                <td colSpan={7} className="empty">
+                  <strong>No cards issued yet</strong>
+                  A customer creates one from the Cards screen in the app.
+                </td>
               </tr>
             ) : (
               cards.map((card) => {
@@ -66,8 +75,10 @@ export default async function AdminCardsPage({
 
                 return (
                   <tr key={card.id}>
-                    <td>{card.userName}</td>
-                    <td>{card.userEmail}</td>
+                    <td>
+                      {card.userName}
+                      <span className="secondary">{card.userEmail}</span>
+                    </td>
                     <td>{card.type}</td>
                     <td>{card.scheme}</td>
                     {/* Only ever the last four — the PAN is never loaded here. */}
@@ -89,7 +100,7 @@ export default async function AdminCardsPage({
                         <form action={advanceCardStatus}>
                           <input type="hidden" name="cardId" value={card.id} />
                           <input type="hidden" name="status" value={next} />
-                          <button type="submit">Mark {next}</button>
+                          <button className="small" type="submit">Mark {next} →</button>
                         </form>
                       ) : (
                         <span style={{ color: "var(--muted)" }}>—</span>

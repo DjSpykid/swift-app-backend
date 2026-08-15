@@ -93,6 +93,77 @@ export async function uploadAvatar(
   return { url: result.secure_url, publicId: result.public_id };
 }
 
+const BANK_LOGO_FOLDER = "swiftbank/banks";
+
+export const ALLOWED_LOGO_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/svg+xml",
+] as const;
+
+export const MAX_LOGO_BYTES = 2 * 1024 * 1024; // 2MB — a logo has no business being larger
+
+/**
+ * Uploads a bank logo.
+ *
+ * Padded rather than cropped to a square: a bank's mark is usually wider than
+ * it is tall, and `crop: "fill"` would slice the ends off a wordmark. Padding
+ * keeps the whole logo and centres it in the circle the client draws.
+ *
+ * The background is transparent so the same asset sits correctly on the app's
+ * light and dark themes.
+ */
+export async function uploadBankLogo(
+  bytes: Buffer,
+  slug: string
+): Promise<UploadedAvatar> {
+  const api = client();
+
+  const result = await new Promise<{ secure_url: string; public_id: string }>(
+    (resolve, reject) => {
+      const stream = api.uploader.upload_stream(
+        {
+          folder: BANK_LOGO_FOLDER,
+          // The slug IS the public id, so re-uploading replaces the logo
+          // instead of orphaning the old one.
+          public_id: slug,
+          overwrite: true,
+          invalidate: true,
+          resource_type: "image",
+          format: "png",
+          transformation: [
+            { width: 256, height: 256, crop: "pad", background: "transparent" },
+            { quality: "auto" },
+          ],
+        },
+        (error, uploaded) => {
+          if (error || !uploaded) {
+            reject(error ?? new Error("Cloudinary returned no result"));
+            return;
+          }
+          resolve({ secure_url: uploaded.secure_url, public_id: uploaded.public_id });
+        }
+      );
+
+      stream.end(bytes);
+    }
+  );
+
+  return { url: result.secure_url, publicId: result.public_id };
+}
+
+/** Removes a bank logo image. */
+export async function destroyBankLogo(publicId: string): Promise<void> {
+  try {
+    await client().uploader.destroy(publicId, { invalidate: true });
+  } catch (err) {
+    // The database row is the source of truth for whether a logo exists. A
+    // leftover file is a storage cost, not something the operator should see.
+    console.error("[cloudinary] bank logo destroy failed:", err);
+  }
+}
+
 /** Removes the stored avatar. Safe to call when there isn't one. */
 export async function destroyAvatar(userId: string): Promise<void> {
   try {

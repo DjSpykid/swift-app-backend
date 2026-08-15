@@ -3,7 +3,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { transferSchema, verifyPinSchema } from "@/lib/validation";
 import { verifyPin } from "@/lib/pin";
 import { calculateFee } from "@/lib/config";
-import { findBank, isInternalCode } from "@/lib/banks";
+import { findBank, isInternalCode, primeBankLogos } from "@/lib/banks";
 import { resolveExternalName } from "@/lib/simulation";
 import { EXTERNAL_SETTLEMENT_MS } from "@/lib/settlement";
 import { transferSentNotification } from "@/lib/notifications";
@@ -47,6 +47,7 @@ export const POST = withErrorHandling(async (req) => {
 
   const body = validate(raw, transferSchema);
   const account = await requireAccount(user._id);
+  await primeBankLogos();
 
   // 2. Idempotency. A retry over a flaky connection replays the same key, and
   //    has to return the original result rather than sending the money again.

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { isAdminSession } from "@/lib/adminAuth";
 import { listUsers } from "@/lib/adminData";
-import { AdminShell, naira } from "../AdminShell";
+import { AdminShell, Stat, naira } from "../AdminShell";
 import { creditAccount } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +31,7 @@ export default async function AdminTopupsPage({
         <h2>Credit an account</h2>
         <form action={creditAccount}>
           <label htmlFor="userId">User</label>
-          <select id="userId" name="userId" required style={{ width: "100%" }}>
+          <select id="userId" name="userId" required>
             <option value="">Choose a user…</option>
             {users.map((user) => (
               <option key={user.id} value={user.id}>
@@ -51,7 +51,6 @@ export default async function AdminTopupsPage({
             step="0.01"
             required
             placeholder="50000.00"
-            style={{ width: "100%" }}
           />
 
           <div style={{ height: 12 }} />
@@ -61,10 +60,9 @@ export default async function AdminTopupsPage({
             id="narration"
             name="narration"
             placeholder="Wallet Top-Up"
-            style={{ width: "100%" }}
           />
 
-          <button type="submit" style={{ marginTop: 14 }}>Credit account</button>
+          <button type="submit" style={{ marginTop: 16 }}>Credit account</button>
         </form>
       </div>
 
@@ -82,7 +80,7 @@ export default async function AdminTopupsPage({
             </thead>
             <tbody>
               {users.length === 0 ? (
-                <tr><td colSpan={4} className="empty">No users yet.</td></tr>
+                <tr><td colSpan={4} className="empty"><strong>No users yet</strong>They appear after the first signup.</td></tr>
               ) : (
                 users.map((user) => (
                   <tr key={user.id}>

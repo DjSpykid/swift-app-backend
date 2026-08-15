@@ -2,7 +2,7 @@ import { requireAuth } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
 import { beneficiarySchema } from "@/lib/validation";
 import { Beneficiary, publicBeneficiary } from "@/models/Beneficiary";
-import { findBank, findBankByName } from "@/lib/banks";
+import { findBank, findBankByName, primeBankLogos } from "@/lib/banks";
 import { ApiError, json, parseBody, preflight, withErrorHandling } from "@/lib/http";
 
 export const runtime = "nodejs";
@@ -13,6 +13,8 @@ export const OPTIONS = preflight;
 export const GET = withErrorHandling(async (req) => {
   const user = await requireAuth(req);
   await connectDB();
+
+  await primeBankLogos();
 
   const rows = await Beneficiary.find({ userId: user._id }).sort({ lastUsedAt: -1 });
 

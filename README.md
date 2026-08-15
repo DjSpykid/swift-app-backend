@@ -57,6 +57,8 @@ npm run smoke:money     #  88 checks — accounts, transfers, bills, PIN
 npm run smoke:phase3    #  75 checks — external transfers, notifications, history
 npm run smoke:cards     # 105 checks — cards, statistics, disputes, admin
 npm run smoke:phones    #  19 checks — the phone backfill migration
+npm run smoke:avatar    #  14 checks — Cloudinary avatar upload (live keys)
+npm run smoke:banklogos #  20 checks — admin logo upload reaching the app
 ```
 
 `smoke:cards` also needs `CARD_ENCRYPTION_KEY` and `ADMIN_TOKEN`. Each suite
@@ -930,6 +932,34 @@ other movement — no card-specific write, no stored balance to adjust. No
 idempotency key either: each tap of a physical terminal is a genuinely separate
 authorisation, and collapsing two identical ones would hide a real double charge
 rather than prevent one.
+
+### `/admin/banks` — logo management
+
+Upload a bank's logo and it appears in the app immediately — on the bank picker,
+on saved recipients, and on every transaction row. Each tile shows exactly what
+a customer sees: the real logo, or the brand-colour circle with initials when
+there isn't one.
+
+```bash
+curl -X POST $BASE/api/admin/banks/gtbank/logo -H "$ADMIN" -F 'file=@gtbank.png'
+# 201 { "logo": { "slug": "gtbank", "url": "https://res.cloudinary.com/..." } }
+
+curl -X DELETE $BASE/api/admin/banks/gtbank/logo -H "$ADMIN"
+```
+
+PNG, JPEG, WebP or SVG, max 2MB. Padded to a 256×256 transparent square rather
+than cropped — `crop: "fill"` would slice the ends off a wide wordmark.
+
+**The URL is stored in the database, not derived from `BANK_LOGO_BASE_URL`.**
+A derived URL only changes on a redeploy, which would make "upload a logo" an
+engineering task instead of an ops one. Precedence is: uploaded logo, then the
+env variable for a set hosted elsewhere, then `null`.
+
+Uploaded logos are cached in memory for 60 seconds because the serialisers that
+read them (`publicTransaction`, `publicBeneficiary`) are synchronous and run per
+row — awaiting a lookup inside them would be a round trip per transaction.
+Routes that emit a `logoUrl` call `primeBankLogos()` once before serialising, and
+an upload invalidates the cache so customers see it on their very next request.
 
 ### `/admin/disputes`
 

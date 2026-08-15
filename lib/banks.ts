@@ -61,18 +61,70 @@ const REGISTRY: readonly Bank[] = [
 ] as const;
 
 /**
- * Absolute logo URL for a slug, or null when no logo host is configured.
+ * Uploaded logos, keyed by slug.
  *
- * Built from `BANK_LOGO_BASE_URL` so the images can move — Cloudinary folder,
- * S3 bucket, or a CDN — without touching this file. The client needs an
- * absolute URL because a mobile app has no origin to resolve a relative one
- * against.
+ * Held in memory because the serialisers that need them — `publicTransaction`,
+ * `publicBeneficiary` — are synchronous and run per row. Awaiting a lookup
+ * inside them would mean a database round trip for every transaction on a page.
+ *
+ * Routes that emit logo URLs call `primeBankLogos()` once before serialising.
+ * The TTL keeps a serverless instance from serving a stale set indefinitely
+ * after another instance handles an upload.
+ */
+let logoCache: Map<string, string> = new Map();
+let logoCacheExpiresAt = 0;
+
+const LOGO_CACHE_TTL_MS = 60_000;
+
+/**
+ * Loads uploaded logos into the cache. Call once per request, before
+ * serialising anything that carries a `logoUrl`.
+ *
+ * Never throws: a logo is decoration, and the client already handles a null by
+ * drawing the bank's brand colour. Failing a transaction list because an image
+ * lookup failed would trade something that matters for something that doesn't.
+ */
+export async function primeBankLogos(force = false): Promise<void> {
+  if (!force && Date.now() < logoCacheExpiresAt) return;
+
+  try {
+    const { connectDB } = await import("./db");
+    const { BankLogo } = await import("@/models/BankLogo");
+
+    await connectDB();
+    const rows = await BankLogo.find().select("slug url").lean();
+
+    logoCache = new Map(rows.map((row) => [row.slug, row.url]));
+    logoCacheExpiresAt = Date.now() + LOGO_CACHE_TTL_MS;
+  } catch (err) {
+    console.error("[banks] logo cache refresh failed:", err);
+    // Keep whatever was cached and retry on the next request rather than
+    // hammering a struggling database once per call.
+    logoCacheExpiresAt = Date.now() + 5_000;
+  }
+}
+
+/** Drops the cache so the next read reflects an upload immediately. */
+export function invalidateBankLogoCache(): void {
+  logoCacheExpiresAt = 0;
+}
+
+/**
+ * Absolute logo URL for a slug, or null when there isn't one.
+ *
+ * Precedence:
+ *   1. An admin-uploaded logo, so an upload is visible without a redeploy.
+ *   2. `BANK_LOGO_BASE_URL`, for a whole set hosted elsewhere.
+ *   3. null.
  *
  * Returning null rather than a guessed URL is the point: the app renders the
  * bank's brand colour as a fallback, and it can only do that if it's told there
  * is no logo. A URL that 404s leaves it waiting for an image that never comes.
  */
 export function bankLogoUrl(slug: string): string | null {
+  const uploaded = logoCache.get(slug);
+  if (uploaded) return uploaded;
+
   const base = env.BANK_LOGO_BASE_URL;
   if (!base) return null;
   return `${base.replace(/\/+$/, "")}/${slug}.png`;

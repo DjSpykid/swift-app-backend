@@ -17,7 +17,9 @@
     "seed:demo": "node --env-file=.env.local scripts/seed-demo.mjs",
     "smoke:cards": "node --env-file=.env.local scripts/smoke-cards.mjs",
     "phones:backfill": "node --env-file=.env.local scripts/backfill-phones.mjs",
-    "smoke:phones": "node --env-file=.env.local scripts/smoke-phones.mjs"
+    "smoke:phones": "node --env-file=.env.local scripts/smoke-phones.mjs",
+    "smoke:avatar": "node --env-file=.env.local scripts/smoke-avatar.mjs",
+    "smoke:banklogos": "node --env-file=.env.local scripts/smoke-banklogos.mjs"
   },
   "keywords": [],
   "author": "",

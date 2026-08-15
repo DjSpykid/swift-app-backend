@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { isAdminSession } from "@/lib/adminAuth";
 import { balanceForUser, cardsForUser, listUsers } from "@/lib/adminData";
-import { AdminShell, naira } from "../AdminShell";
+import { AdminShell, Stat, naira } from "../AdminShell";
 import { authorizeCardPayment } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -44,23 +44,39 @@ export default async function AdminTerminalPage({
     >
       {approved ? (
         <div className="alert ok">
-          APPROVED — {naira(Number(approved))} at {merchant}
+          <strong>APPROVED</strong> {naira(Number(approved))} at {merchant} — debited and
+          recorded on the ledger.
         </div>
       ) : null}
       {declined ? (
-        <div className="alert bad">{DECLINE_COPY[declined] ?? `DECLINED — ${declined}`}</div>
+        <div className="alert bad">
+          <strong>{DECLINE_COPY[declined] ?? declined}</strong>
+          <span>No money moved.</span>
+        </div>
       ) : null}
-      {error ? <div className="alert bad">{error}</div> : null}
+      {error ? <div className="alert bad"><strong>Check the form.</strong> {error}</div> : null}
+
+      {selected ? (
+        <div className="stats">
+          <Stat label="Available balance" value={naira(balance)} tone={balance > 0 ? "ok" : "bad"} />
+          <Stat label="Cards on file" value={cards.length} />
+          <Stat
+            label="Chargeable now"
+            value={cards.filter((c) => !c.frozen && c.status === "active").length}
+            tone={cards.some((c) => !c.frozen && c.status === "active") ? "ok" : "warn"}
+          />
+        </div>
+      ) : null}
 
       <div className="grid-2">
         {/* Step 1: pick a cardholder. A plain GET so the page reloads with
             their cards, no client JavaScript involved. */}
         <div className="card">
-          <h2>1 · Cardholder</h2>
+          <h2><span className="step">1</span> Cardholder</h2>
           <form method="get" className="row">
-            <div style={{ flex: "1 1 220px" }}>
+            <div className="grow field">
               <label htmlFor="userId">User</label>
-              <select id="userId" name="userId" defaultValue={selected} style={{ width: "100%" }}>
+              <select id="userId" name="userId" defaultValue={selected}>
                 <option value="">Choose a user…</option>
                 {users.map((user) => (
                   <option key={user.id} value={user.id}>
@@ -69,32 +85,31 @@ export default async function AdminTerminalPage({
                 ))}
               </select>
             </div>
-            <div style={{ flex: "0 0 auto" }}>
-              <button type="submit">Load cards</button>
-            </div>
+            <button type="submit">Load cards</button>
           </form>
 
-          {selected ? (
-            <p className="sub" style={{ margin: "14px 0 0" }}>
-              Available balance: <strong>{naira(balance)}</strong>
+          {!selected ? (
+            <p className="hint" style={{ marginTop: 14 }}>
+              Pick a customer to load their cards.
             </p>
           ) : null}
         </div>
 
         {/* Step 2: authorise. */}
         <div className="card">
-          <h2>2 · Authorise</h2>
+          <h2><span className="step">2</span> Authorise</h2>
 
           {!selected ? (
-            <p className="sub" style={{ margin: 0 }}>Choose a cardholder first.</p>
+            <p className="hint">Choose a cardholder first.</p>
           ) : cards.length === 0 ? (
-            <p className="sub" style={{ margin: 0 }}>That user has no cards.</p>
+            <p className="hint">That user has no cards yet.</p>
           ) : (
             <form action={authorizeCardPayment}>
               <input type="hidden" name="userId" value={selected} />
 
+              <div className="field">
               <label htmlFor="cardId">Card</label>
-              <select id="cardId" name="cardId" required style={{ width: "100%" }}>
+              <select id="cardId" name="cardId" required>
                 {cards.map((card) => (
                   <option key={card._id.toString()} value={card._id.toString()}>
                     {card.scheme} •••• {card.last4} — {card.type}
@@ -103,35 +118,27 @@ export default async function AdminTerminalPage({
                   </option>
                 ))}
               </select>
+              </div>
 
-              <div style={{ height: 12 }} />
+              <div className="field">
+                <label htmlFor="merchant">Merchant</label>
+                <input id="merchant" name="merchant" required placeholder="Shoprite Lekki" />
+              </div>
 
-              <label htmlFor="merchant">Merchant</label>
-              <input
-                id="merchant"
-                name="merchant"
-                required
-                placeholder="Shoprite Lekki"
-                style={{ width: "100%" }}
-              />
+              <div className="field">
+                <label htmlFor="amount">Amount (₦)</label>
+                <input
+                  id="amount"
+                  name="amount"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  required
+                  placeholder="2500.00"
+                />
+              </div>
 
-              <div style={{ height: 12 }} />
-
-              <label htmlFor="amount">Amount (₦)</label>
-              <input
-                id="amount"
-                name="amount"
-                type="number"
-                min="0.01"
-                step="0.01"
-                required
-                placeholder="2500.00"
-                style={{ width: "100%" }}
-              />
-
-              <button type="submit" style={{ marginTop: 14, width: "100%" }}>
-                Authorise
-              </button>
+              <button className="block" type="submit">Authorise payment</button>
             </form>
           )}
         </div>
@@ -139,7 +146,7 @@ export default async function AdminTerminalPage({
 
       <div className="card">
         <h2>What this simulates</h2>
-        <p className="sub" style={{ margin: 0 }}>
+        <p className="hint">
           A real terminal sends this request from the card scheme, not from the customer&apos;s
           phone — which is why it sits behind <code>ADMIN_TOKEN</code> and not a customer
           session. An endpoint that lets a signed-in user charge a card is an endpoint that

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { isAdminSession } from "@/lib/adminAuth";
 import { listDisputes } from "@/lib/adminData";
-import { AdminShell, naira } from "../AdminShell";
+import { AdminShell, Stat, naira } from "../AdminShell";
 import { resolveDispute } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -23,8 +23,14 @@ export default async function AdminDisputesPage({
       title="Disputes"
       subtitle={`${open} open. Resolving closes the case — it deliberately does not move money. A refund is a separate compensating ledger entry, so closing a case can never accidentally pay someone.`}
     >
-      {ok ? <div className="alert ok">{ok}</div> : null}
-      {error ? <div className="alert bad">{error}</div> : null}
+      {ok ? <div className="alert ok"><strong>Done.</strong> {ok}</div> : null}
+      {error ? <div className="alert bad"><strong>Blocked.</strong> {error}</div> : null}
+
+      <div className="stats">
+        <Stat label="Open" value={open} tone={open > 0 ? "warn" : "ok"} />
+        <Stat label="Resolved" value={disputes.length - open} />
+        <Stat label="Total reported" value={disputes.length} />
+      </div>
 
       <div className="table-wrap">
         <table>
@@ -43,7 +49,10 @@ export default async function AdminDisputesPage({
           <tbody>
             {disputes.length === 0 ? (
               <tr>
-                <td colSpan={8} className="empty">No reports.</td>
+                <td colSpan={8} className="empty">
+                  <strong>No reports</strong>
+                  Customers file these from a transaction receipt in the app.
+                </td>
               </tr>
             ) : (
               disputes.map((d) => (
@@ -51,20 +60,14 @@ export default async function AdminDisputesPage({
                   <td>{new Date(d.createdAt).toLocaleDateString("en-NG")}</td>
                   <td>
                     {d.userName}
-                    <br />
-                    <span style={{ color: "var(--muted)", fontSize: 12 }}>{d.userEmail}</span>
+                    <span className="secondary">{d.userEmail}</span>
                   </td>
                   <td className="mono">{d.reference}</td>
                   <td>{d.counterpartyName ?? "—"}</td>
                   <td className="num">{d.amountInKobo === null ? "—" : naira(d.amountInKobo)}</td>
-                  <td style={{ whiteSpace: "normal", maxWidth: 280 }}>
+                  <td className="wrap">
                     {d.reason}
-                    {d.note ? (
-                      <>
-                        <br />
-                        <span style={{ color: "var(--muted)", fontSize: 12 }}>{d.note}</span>
-                      </>
-                    ) : null}
+                    {d.note ? <span className="secondary">{d.note}</span> : null}
                   </td>
                   <td>
                     <span className={`pill ${d.status === "open" ? "warn" : "ok"}`}>
@@ -75,7 +78,7 @@ export default async function AdminDisputesPage({
                     {d.status === "open" ? (
                       <form action={resolveDispute}>
                         <input type="hidden" name="disputeId" value={d.id} />
-                        <button type="submit">Resolve</button>
+                        <button className="small" type="submit">Resolve</button>
                       </form>
                     ) : (
                       <span style={{ color: "var(--muted)" }}>—</span>

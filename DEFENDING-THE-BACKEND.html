@@ -337,7 +337,7 @@
   <header class="masthead">
     <p class="eyebrow">SwiftBank API &nbsp;·&nbsp; Next.js 16 &nbsp;·&nbsp; MongoDB</p>
     <h1>Defending SwiftBank</h1>
-    <p class="standfirst">Everything in this backend, explained in the order someone will ask you about it — what each piece does, why it was built that way, and what to say when the question gets hard.</p>
+    <p class="standfirst">Everything in this backend — auth, the ledger, transfers, cards and the admin panel — explained in the order someone will ask you about it. What each piece does, why it was built that way, and what to say when the question gets hard.</p>
   </header>
 
   <nav>
@@ -351,6 +351,12 @@
       <li><a href="#transfer">A transfer, step by step</a></li>
       <li><a href="#pin">The transaction PIN</a></li>
       <li><a href="#ratelimit">Rate limiting</a></li>
+      <li><a href="#env">Environment setup</a></li>
+      <li><a href="#cards">Cards</a></li>
+      <li><a href="#stats">Statistics</a></li>
+      <li><a href="#admin">The admin panel</a></li>
+      <li><a href="#smaller">Disputes &amp; closure</a></li>
+      <li><a href="#phones">The phone backfill</a></li>
       <li><a href="#endpoints">Endpoint reference</a></li>
       <li><a href="#qa">Hard questions</a></li>
       <li><a href="#honest">Known limits</a></li>
@@ -786,6 +792,20 @@ forgot-password ──► code emailed ──► verify-code (purpose: reset)
             <tr><td><code>/api/transactions/[id]</code></td><td>GET</td><td><span class="pill">JWT</span></td><td>Full receipt detail</td></tr>
             <tr><td><code>/api/beneficiaries</code></td><td>GET / POST</td><td><span class="pill">JWT</span></td><td>Saved recipients</td></tr>
             <tr><td><code>/api/beneficiaries/[id]</code></td><td>DELETE</td><td><span class="pill">JWT</span></td><td>Remove one</td></tr>
+            <tr><td><code>/api/cards</code></td><td>GET / POST</td><td><span class="pill">JWT</span></td><td>List and issue cards. Never returns the PAN.</td></tr>
+            <tr><td><code>/api/cards/[id]/details</code></td><td>POST</td><td><span class="pill">JWT</span> <span class="pill">PIN</span></td><td>Reveals the full number. 5/hour.</td></tr>
+            <tr><td><code>/api/cards/[id]/freeze</code></td><td>POST</td><td><span class="pill">JWT</span></td><td>Freeze / unfreeze. No PIN, deliberately.</td></tr>
+            <tr><td><code>/api/statistics</code></td><td>GET</td><td><span class="pill">JWT</span></td><td>Monthly spending by category</td></tr>
+            <tr><td><code>/api/bill-beneficiaries</code></td><td>GET</td><td><span class="pill">JWT</span></td><td>Saved numbers and meters</td></tr>
+            <tr><td><code>/api/bill-beneficiaries/[id]</code></td><td>DELETE</td><td><span class="pill">JWT</span></td><td>Remove one</td></tr>
+            <tr><td><code>/api/disputes</code></td><td>GET / POST</td><td><span class="pill">JWT</span></td><td>Report a transaction</td></tr>
+            <tr><td><code>/api/account/closure-request</code></td><td>POST</td><td><span class="pill">JWT</span></td><td>Flags for review. Deletes nothing. 202.</td></tr>
+            <tr><td><code>/api/users/avatar</code></td><td>POST / DELETE</td><td><span class="pill">JWT</span></td><td>Profile photo, 512×512</td></tr>
+            <tr><td><code>/api/users/phone</code></td><td>PATCH</td><td><span class="pill">JWT</span></td><td>Set the real phone; clears the placeholder flag</td></tr>
+            <tr><td><code>/api/admin/cards/[id]/authorize</code></td><td>POST</td><td><span class="pill open">ADMIN</span></td><td>The merchant terminal</td></tr>
+            <tr><td><code>/api/admin/cards/[id]/status</code></td><td>POST</td><td><span class="pill open">ADMIN</span></td><td>Advance delivery, forwards only</td></tr>
+            <tr><td><code>/api/admin/disputes/[id]/resolve</code></td><td>POST</td><td><span class="pill open">ADMIN</span></td><td>Close a case. Moves no money.</td></tr>
+            <tr><td><code>/api/admin/topups</code></td><td>POST</td><td><span class="pill open">ADMIN</span></td><td>Credit an account</td></tr>
           </tbody>
         </table>
       </div>
@@ -793,6 +813,271 @@ forgot-password ──► code emailed ──► verify-code (purpose: reset)
       <div class="note">
         <span class="lab">Why top-ups need no PIN</span>
         <p>Adding money to your own account isn't a risk to you — nobody attacks you by giving you money. Demanding a PIN for a zero-risk action just trains people to enter their PIN more often, which makes shoulder-surfing easier. Security prompts should cost something to ignore; a pointless one erodes the habit.</p>
+      </div>
+    </section>
+
+
+    <!-- ================= ENV ================= -->
+    <section id="env">
+      <p class="kicker">Configuration</p>
+      <h2>Environment setup</h2>
+
+      <p>Everything in the backend is designed so that a missing variable disables <em>one</em> feature rather than breaking the app. Only two are genuinely required.</p>
+
+      <h3>The only two you cannot run without</h3>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Variable</th><th>What it does</th><th>Generate with</th></tr></thead>
+          <tbody>
+            <tr><td><code>MONGODB_URI</code></td><td>The database connection</td><td>From Atlas</td></tr>
+            <tr><td><code>JWT_SECRET</code></td><td>Signs access and reset tokens</td><td><code>openssl rand -base64 48</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>They're the only two wrapped in <code>required()</code> in <a href="#"><code>lib/env.ts</code></a> — asking for either when it's missing throws immediately. Everything else has a default or degrades gracefully.</p>
+
+      <h3>What this phase added</h3>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Variable</th><th>Enables</th><th>If you leave it empty</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>CARD_ENCRYPTION_KEY</code></td>
+              <td>Card issuing</td>
+              <td><code>POST /api/cards</code> returns <strong>503</strong>. Everything else works.</td>
+            </tr>
+            <tr>
+              <td><code>ADMIN_TOKEN</code></td>
+              <td>The <code>/admin</code> panel</td>
+              <td>The panel shows "not configured" and every admin API returns <strong>503</strong>.</td>
+            </tr>
+            <tr>
+              <td><code>CLOUDINARY_*</code> (3 vars)</td>
+              <td>Avatar uploads</td>
+              <td><code>POST /api/users/avatar</code> returns <strong>503</strong>.</td>
+            </tr>
+            <tr>
+              <td><code>BANK_LOGO_BASE_URL</code></td>
+              <td>Bank logo images</td>
+              <td>Every <code>logoUrl</code> is <code>null</code> and the app draws its colour fallback. <strong>This is the correct state until you upload logos.</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>Both new secrets are 32 bytes:</p>
+      <pre><code>openssl rand -base64 32   # CARD_ENCRYPTION_KEY
+openssl rand -base64 32   # ADMIN_TOKEN</code></pre>
+      <p>Both are already generated and sitting in your <code>.env.local</code>.</p>
+
+      <div class="note crit">
+        <span class="lab">The one irreversible setting</span>
+        <p><code>CARD_ENCRYPTION_KEY</code> is effectively <strong>permanent</strong>. Card numbers are encrypted with it, so changing it makes every existing card unreadable — the ciphertext is still there, but nothing can decrypt it. Treat rotating it as a data migration, not a config change.</p>
+      </div>
+
+      <div class="note">
+        <span class="lab">Say this if asked why nothing is required</span>
+        <p>"A deployment missing its Cloudinary keys should still let people transfer money. Each optional feature checks its own configuration and returns a clean 503 with a specific code — <code>UPLOADS_UNAVAILABLE</code>, <code>ISSUING_UNAVAILABLE</code> — rather than throwing an unhandled error at request time. It also means I can run the whole test suite locally with two variables set."</p>
+      </div>
+
+      <h4>Two files, on purpose</h4>
+      <ul>
+        <li><code>.env.local</code> — your real secrets. <strong>Gitignored.</strong></li>
+        <li><code>.env.example</code> — the same keys with empty values, plus comments explaining each. <strong>Committed.</strong></li>
+      </ul>
+      <p>That split is why a new developer can clone the repo and see exactly what they need without anyone ever having committed a password.</p>
+    </section>
+
+    <!-- ================= CARDS ================= -->
+    <section id="cards">
+      <p class="kicker">The biggest new piece</p>
+      <h2>Cards</h2>
+
+      <p>Every card is simulated — test BINs, no card network, nothing here can charge anyone. But the numbers are <em>structurally</em> real, because the app validates them exactly as a real payment form would.</p>
+
+      <h3>Three things to be able to say</h3>
+
+      <h4>1 · The card number passes Luhn</h4>
+      <p>Luhn is the checksum every payment system runs before anything else: double every second digit from the right, subtract 9 from any result over 9, add them up, and a valid number divides by 10.</p>
+      <p><strong>Why it matters:</strong> it catches single-digit typos and most transposed digits. That's why a mistyped card number is rejected instantly by the form rather than after a round trip to the bank. Generated in <code>lib/cards.ts</code> with <code>crypto.randomInt</code> — a predictable card number is one somebody else can guess.</p>
+
+      <h4>2 · PAN and CVV are encrypted, not hashed</h4>
+      <p>This is the sharpest question in the whole codebase, and it has a clean answer.</p>
+      <div class="note">
+        <span class="lab">Say this</span>
+        <p>"A password is only ever <em>compared</em> — you never need to read it back — so bcrypt, which is one-way, is exactly right. A card number has to be <strong>shown back to the cardholder</strong> when they tap 'view details', so it must be recoverable. Recoverable means encryption, not hashing.</p>
+        <p>I used AES-256-GCM with a fresh random IV per value. GCM rather than CBC because it's authenticated — if someone tampers with the stored ciphertext, decryption fails loudly instead of silently returning different plaintext. The stored format is <code>v1:iv:tag:ciphertext</code>, and the version prefix means I can rotate the key later without guessing how any given row was written."</p>
+      </div>
+      <p>There are <strong>two independent barriers</strong>, which is worth pointing out:</p>
+      <ul>
+        <li><code>select: false</code> on both columns — a query that doesn't name them gets nothing, so a stray <code>Card.find()</code> can't leak even ciphertext.</li>
+        <li>Encryption — a full database dump yields no plaintext.</li>
+      </ul>
+
+      <h4>3 · Reading the full number is a separate, PIN-protected call</h4>
+      <p><code>POST /api/cards/:id/details</code> with the transaction PIN. Not a field on the card object.</p>
+      <p><strong>Why:</strong> the card list is fetched every time a card screen renders. If it carried the PAN, every one of those responses would put live card numbers into logs, caches and app memory. Here the plaintext exists only in the response to a request the cardholder deliberately made and authenticated.</p>
+      <p>Rate-limited to <strong>5 per hour</strong> — there's no legitimate reason to read your own card number dozens of times an hour, and this is the endpoint worth brute-forcing. The response also carries <code>Cache-Control: no-store</code>.</p>
+
+      <h3>The card rules</h3>
+      <div class="tw">
+        <table>
+          <thead><tr><th></th><th>Virtual</th><th>Physical</th></tr></thead>
+          <tbody>
+            <tr><td>Scheme</td><td>Mastercard <code>5399…</code></td><td>Visa <code>4539…</code></td></tr>
+            <tr><td>Status on creation</td><td><code>active</code></td><td><code>requested</code></td></tr>
+            <tr><td>Theme</td><td>purple</td><td>dark</td></tr>
+            <tr><td>Delivery address</td><td>—</td><td>Required (400 without)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong>One of each per user</strong>, enforced by a unique index on <code>(userId, type)</code> — not by a "do they already have one?" check, which two taps on a slow connection would both pass. Same pattern as everywhere else in this codebase.</p>
+      <p>A physical card starts as <code>requested</code> because a card that says "active" before it's in someone's hand invites them to try using it.</p>
+
+      <h4>Why freezing needs no PIN</h4>
+      <div class="note">
+        <span class="lab">Say this</span>
+        <p>"Freezing is what someone does the moment they think their card is compromised, often in a panic. Putting a PIN prompt in front of it means a person who's forgotten theirs cannot stop a card they believe is being used right now. It's also self-limiting — the worst an attacker can do with the freeze endpoint is stop the victim's own card working, which isn't a way to take money."</p>
+      </div>
+    </section>
+
+    <!-- ================= STATS ================= -->
+    <section id="stats">
+      <p class="kicker">Spending breakdown</p>
+      <h2>Statistics</h2>
+
+      <p><code>GET /api/statistics?month=2026-08-01</code> aggregates that calendar month's <strong>successful debits</strong> by category, plus the top 8 individual transactions.</p>
+
+      <h3>Three decisions worth defending</h3>
+
+      <h4>Categories are stored, not derived</h4>
+      <p>Every ledger entry gets a <code>category</code> written onto it when it's created. The alternative — working it out from the type at read time — looks simpler and is wrong.</p>
+      <div class="note">
+        <span class="lab">Say this</span>
+        <p>"If the category were derived at read time, then changing the mapping would silently rewrite <em>last year's</em> statistics. A category is a fact about how the transaction was categorised when it happened, not a view of it now. Same reasoning as storing the counterparty's name on the entry instead of looking it up — a receipt must always show what it showed."</p>
+      </div>
+
+      <h4>Credits are excluded</h4>
+      <p>Money coming in isn't spending. If top-ups counted, the month someone funded their wallet would look like their biggest spending month of the year. Pending debits are excluded too — this reports what happened, not what might.</p>
+
+      <h4>Every category is returned, including zeroes</h4>
+      <p>The client draws a fixed set of bars. A category that vanishes when it's empty makes the chart change shape between months, which reads as a rendering bug rather than as "you spent nothing on transport".</p>
+
+      <h4>Month boundaries are UTC</h4>
+      <p>The server's timezone is a deployment detail. A boundary that moved when the app was redeployed to another region would silently reassign transactions between months.</p>
+    </section>
+
+    <!-- ================= ADMIN ================= -->
+    <section id="admin">
+      <p class="kicker">The part that demos well</p>
+      <h2>The admin panel</h2>
+
+      <p>Five real pages at <code>/admin</code>, behind <code>ADMIN_TOKEN</code>. They stand in for systems a bank has and a customer never touches: ops tooling, a courier webhook, a POS terminal, a disputes queue, a treasury desk.</p>
+
+      <h3>Why it isn't a role on the User model</h3>
+      <div class="note">
+        <span class="lab">Say this — it's the strongest answer here</span>
+        <p>"If admin power were a boolean on a customer record, then <em>every</em> code path that can write to a user document becomes a potential privilege escalation. One bad update, one mass-assignment bug, and a customer makes themselves an admin. Here the only credential is an environment variable the application itself cannot change — there is no code path that grants admin, because admin isn't stored in the database at all."</p>
+      </div>
+
+      <p>Two supporting details worth volunteering:</p>
+      <ul>
+        <li><strong>The token is compared in constant time.</strong> <code>===</code> returns as soon as two bytes differ, and that timing difference is enough to recover a secret one character at a time. The comparison hashes both sides first so they're always the same length — <code>timingSafeEqual</code> throws on a length mismatch, which would itself leak the token's length.</li>
+        <li><strong>Every server action re-checks the session.</strong> A server action is a POST endpoint anyone can call once they know its id; it is <em>not</em> protected by the fact that the page rendering it was. Trusting the page guard would leave all five mutations open.</li>
+      </ul>
+
+      <h3>The terminal — and why the declines are the product</h3>
+      <p><code>/admin/terminal</code>: pick a user, pick their card, enter a merchant and amount, authorise. It stands in for a POS talking to the card network.</p>
+
+      <div class="tw">
+        <table>
+          <thead><tr><th>Condition</th><th>Status</th><th>Code</th></tr></thead>
+          <tbody>
+            <tr><td>Cardholder froze the card</td><td class="num">422</td><td><code>CARD_FROZEN</code></td></tr>
+            <tr><td>Card not delivered yet</td><td class="num">422</td><td><code>CARD_INACTIVE</code></td></tr>
+            <tr><td>Account frozen</td><td class="num">422</td><td><code>ACCOUNT_FROZEN</code></td></tr>
+            <tr><td>Balance short</td><td class="num">422</td><td><code>INSUFFICIENT_FUNDS</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note">
+        <span class="lab">Say this</span>
+        <p>"The freeze button is meaningless unless a frozen card actually stops a payment. Before this page existed I could set <code>frozen: true</code> and had no way to show it did anything — it was a toggle that lied to the user. The terminal is what makes the feature real, and the declines are the whole point of it."</p>
+      </div>
+
+      <p><strong>Why it can never be a customer endpoint:</strong> an endpoint that lets a signed-in user charge a card is an endpoint that lets them charge <em>any</em> card, and no amount of validation fixes that. In a real system this request arrives from the card scheme, and the cardholder is not the one making it.</p>
+
+      <p>On approval the debit goes through the same <code>postDebitWithFee</code> path as every other movement — no card-specific write, no stored balance to adjust. And deliberately <strong>no idempotency key</strong>: each tap of a physical terminal is a genuinely separate authorisation, and collapsing two identical ones would hide a real double charge rather than prevent one.</p>
+
+      <h3>Delivery moves forwards only</h3>
+      <pre><code>requested ──► shipped ──► active</code></pre>
+      <p>A delivered card can't go back to being in transit; one that never shipped can't arrive. The rule is a <strong>transition table</strong> in <code>models/Card.ts</code> that the API route, the server action and the UI all read — so the page can't render a button the server would reject, and a stale admin tab can't rewind a card's history.</p>
+      <p>Customers get 401. Delivery status is a claim about the physical world; letting customers set it would let anyone mark their own unposted card delivered and start using it.</p>
+    </section>
+
+    <!-- ================= SMALLER ================= -->
+    <section id="smaller">
+      <p class="kicker">Three smaller features</p>
+      <h2>Disputes, closure and saved numbers</h2>
+
+      <h3>Disputes don't move money</h3>
+      <p><code>POST /api/disputes</code> files a report. Resolving it closes the case. Neither refunds anything.</p>
+      <div class="note">
+        <span class="lab">Say this</span>
+        <p>"Whether a transaction was fraudulent is a judgement about the world outside the database — a system that reverses on request is a system that refunds anyone who asks twice. If an investigation concludes someone should be paid back, that's a separate compensating ledger entry. Keeping the two apart means closing a case can never accidentally pay someone, and a refund always has its own auditable row."</p>
+      </div>
+      <p>One dispute per transaction, on a unique index — a second report is the same complaint, and two rows would split one investigation.</p>
+
+      <h3>Closing an account deletes nothing</h3>
+      <p><code>POST /api/account/closure-request</code> returns <strong>202</strong> and creates a row for a human to review.</p>
+      <div class="note">
+        <span class="lab">Say this</span>
+        <p>"AML rules require a bank to retain transaction records for years <em>after</em> an account closes, so 'close my account' can never mean 'erase my history'. It also shouldn't be automatic — closing an account with a live balance, a pending transfer or an open dispute would strand money. And there's a security benefit: a stolen session can file a request, but it cannot destroy the evidence of what it did."</p>
+      </div>
+      <p>202 rather than 200 because the request has been <em>accepted</em> and nothing has happened yet. 200 would imply the account is closed.</p>
+
+      <h3>Bill beneficiaries save themselves</h3>
+      <p>Every successful airtime, data or electricity payment upserts the number. There's no "save this" button.</p>
+      <p><strong>Why:</strong> nobody remembers to save a meter number <em>before</em> they need it again. The useful list is simply the ones you've actually paid. The upsert never throws — it runs after the money moved, so a failure there must not turn a successful purchase into an error.</p>
+      <p>The label is set on insert only, so renaming one to "Mum" survives the next payment.</p>
+    </section>
+
+    <!-- ================= PHONES ================= -->
+    <section id="phones">
+      <p class="kicker">A migration with a judgement call in it</p>
+      <h2>The phone backfill</h2>
+
+      <p>Signup now requires a phone number, because the app pre-fills "buy airtime for myself" from it. Five accounts predated that field and had none — so the feature was simply broken for them.</p>
+
+      <h3>The obvious solution is the wrong one</h3>
+      <p>Generating a number and writing it silently seems fine until you say out loud what a generated Nigerian number <em>is</em>:</p>
+
+      <div class="note crit">
+        <span class="lab">The problem</span>
+        <p><code>09069650658</code> isn't a fake-looking placeholder. It's a <strong>perfectly plausible number that belongs to somebody else.</strong> Write it silently and an existing user opens the app, taps "buy airtime for myself", and is one tap from topping up a stranger's line — with nothing on screen suggesting the number isn't theirs.</p>
+      </div>
+
+      <h3>So the API tells the client which kind of number it is</h3>
+      <pre><code>{ "phone": "09069650658", "phonePlaceholder": true }</code></pre>
+      <ul>
+        <li><code>true</code> → we generated this. Show it, but <strong>ask them to confirm</strong> before spending money on it.</li>
+        <li><code>false</code> → they told us this. Pre-fill silently.</li>
+      </ul>
+      <p><code>PATCH /api/users/phone</code> sets the real number and clears the flag permanently.</p>
+
+      <h3>Two properties that make the migration safe</h3>
+
+      <h4>Deterministic, so it's idempotent</h4>
+      <p>The number is a SHA-256 of the user's <code>_id</code>, not <code>Math.random()</code>. The same account always gets the same number, re-running never reassigns anyone, and a user who has since set their own keeps it.</p>
+
+      <h4>It repairs invalid numbers, not just missing ones</h4>
+      <p>This turned out to matter. Mid-way through, one row held <code>080833747870</code> — twelve digits, which the signup regex rejects.</p>
+      <p>A stored number the API refuses is <em>worse</em> than none: the user can't buy airtime, gets a validation error instead of a helpful prompt, and nothing on the account explains why. So the migration now rewrites anything failing <code>phoneNumberSchema</code>, whatever put it there.</p>
+      <p>It also <strong>proves its own generator against that regex before touching anything</strong>, and reads each row back after writing it.</p>
+      <div class="note">
+        <span class="lab">Say this</span>
+        <p>"A migration that writes values its own validation would reject does silent damage that only surfaces much later, when a user tries to use the field. So the script self-checks: 20,000 generated numbers against the real regex before it opens a write, and a read-back after every update. It's cheap, and it turns a class of bug that's invisible for months into one that stops the script immediately."</p>
       </div>
     </section>
 
@@ -921,6 +1206,69 @@ forgot-password ──► code emailed ──► verify-code (purpose: reset)
           </div>
         </div>
 
+
+        <div class="q">
+          <p class="ques">Why encrypt the card number instead of hashing it like the password?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>Because a hash is one-way and the card number has to be readable again. A password is only ever compared — the user types it, you hash it, you check the hashes match — so you never need the original back. A PAN has to be shown to the cardholder when they tap "view card details", so it must be recoverable, and that means encryption.</p>
+            <p>AES-256-GCM, fresh random IV per value, stored as <code>v1:iv:tag:ciphertext</code>. GCM because it's authenticated — tampering is detected on decrypt rather than silently producing different plaintext. And both columns are <code>select: false</code> on top of that, so a query that doesn't name them can't return even the ciphertext.</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">Why is the merchant terminal an admin endpoint? Wouldn't it be easier to let the app call it?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>Easier, and unfixable. An endpoint that lets a signed-in user charge a card is an endpoint that lets them charge any card — you can validate ownership all you like, but the capability is wrong at the root. In a real system that request comes from the card scheme, and the cardholder isn't the one making it.</p>
+            <p>It also isn't a customer feature at all. It exists so the freeze button can be shown to actually work: before it, I could set <code>frozen: true</code> and had no way to demonstrate it stopped anything.</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">Why isn't the admin just a flag on the user record?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>Because then every code path that writes to a user document becomes a possible privilege escalation — one mass-assignment bug and a customer promotes themselves. Making the only credential an environment variable means there is no code path that grants admin, because admin isn't in the database to be granted.</p>
+            <p>The token is also compared in constant time. <code>===</code> exits at the first differing byte, and that timing difference is enough to recover a secret one character at a time.</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">Why store the spending category instead of working it out when you read?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>Because deriving it means changing the mapping silently rewrites last year's statistics. The category is a fact about how that transaction was categorised at the time, not a view of it now. It's the same reason the counterparty's name is copied onto the ledger entry rather than joined at read time — a receipt has to keep showing what it showed.</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">Someone asks you to just delete their account. What do you do?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>File a closure request and return 202 — flag it for a human, delete nothing. AML rules require transaction records to be retained for years after an account closes, so "close my account" can never mean "erase my history". It also shouldn't be automatic: an account with a live balance, a pending transfer or an open dispute would strand money if it closed itself.</p>
+            <p>There's a security angle too — a stolen session can file a request, but it can't destroy the evidence of what it did.</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">You generated phone numbers for existing users. Isn't that just making up data?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>It is, which is exactly why every generated row is flagged <code>phonePlaceholder: true</code> and the API returns that flag on every user payload.</p>
+            <p>A generated Nigerian number isn't an obvious placeholder — it's a plausible number that belongs to somebody else. The app pre-fills "buy airtime for myself" from that field, so writing one silently would leave an existing user one tap from topping up a stranger's line. The flag lets the client show the number but ask them to confirm it before spending anything, and <code>PATCH /api/users/phone</code> clears it the moment they give me the real one.</p>
+            <p>The number itself is derived from a hash of the user's id rather than random, so the migration is idempotent — re-running never reassigns anyone.</p>
+          </div>
+        </div>
+
+        <div class="q">
+          <p class="ques">Why does <code>GET /api/banks</code> return <code>logoUrl: null</code>? Isn't that a missing feature?</p>
+          <div class="ans">
+            <span class="say">Answer</span>
+            <p>It's the correct state until the images are actually hosted. It used to return a guessed Cloudinary URL that 404'd, and a URL resolving to nothing is worse than no URL — the client can't tell "still loading" from "will never load", so it never falls back to the bank's brand colour and the user stares at an empty circle.</p>
+            <p><code>null</code> tells the client the truth immediately and the fallback engages. Setting <code>BANK_LOGO_BASE_URL</code> once the logos are uploaded makes them all resolve, with no code change.</p>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -963,6 +1311,14 @@ forgot-password ──► code emailed ──► verify-code (purpose: reset)
               <td>Fine for a mobile client, which doesn't enforce CORS at all. It should be pinned to known origins before any web client ships.</td>
             </tr>
             <tr>
+              <td><strong>Admin is one shared token</strong></td>
+              <td>It authenticates the panel but not the <em>operator</em> — a shared bearer token can't tell you which person credited an account or resolved a dispute. Real ops tooling needs SSO, per-operator identity and an audit log of who did what. Worth saying before you're asked; it's the obvious next question about the admin panel.</td>
+            </tr>
+            <tr>
+              <td><strong>Card details have no re-auth step</strong></td>
+              <td>The PIN protects it and it's capped at 5/hour, but a real issuer would also re-prompt for biometrics on the device. The server can't enforce that — it's a client obligation the API can't verify.</td>
+            </tr>
+            <tr>
               <td><strong>No KYC, no BVN, no audit trail of who looked at what</strong></td>
               <td>Correct — this is a portfolio project, not a regulated institution. Worth saying plainly rather than being caught out by it.</td>
             </tr>
@@ -991,6 +1347,9 @@ forgot-password ──► code emailed ──► verify-code (purpose: reset)
         <li>The balance is derived from the ledger, never stored — one source of truth.</li>
         <li>Money endpoints: PIN first, then idempotency, then limits and balance, then one atomic write.</li>
         <li>Check-then-act everywhere is backed by a unique index — the check is for the error message, the index is the guarantee.</li>
+        <li>Card numbers are <em>encrypted</em>, not hashed, because they must be readable again — and reading them is a separate PIN-protected call.</li>
+        <li>Admin is an environment variable, never a flag on a user, so no code path can grant it.</li>
+        <li>The terminal's declines are the feature: a freeze button that doesn't stop a payment is a toggle that lies.</li>
       </ol>
 
       <h3>The numbers</h3>
@@ -1006,6 +1365,12 @@ forgot-password ──► code emailed ──► verify-code (purpose: reset)
             <tr><td>Access token / reset token</td><td class="num">30 days · 15 min</td></tr>
             <tr><td>Transfer min / max</td><td class="num">₦100 · ₦1,000,000</td></tr>
             <tr><td>External transfer fee</td><td class="num">₦25 (internal: free)</td></tr>
+            <tr><td>Card PAN length / BINs</td><td class="num">16 · 5399 (MC) · 4539 (Visa)</td></tr>
+            <tr><td>Card details reveal limit</td><td class="num">5 per hour</td></tr>
+            <tr><td>Cards per user</td><td class="num">1 virtual + 1 physical</td></tr>
+            <tr><td>Encryption / admin key size</td><td class="num">32 bytes each</td></tr>
+            <tr><td>Avatar max size / output</td><td class="num">5MB · 512×512</td></tr>
+            <tr><td>Statistics top transactions</td><td class="num">8</td></tr>
           </tbody>
         </table>
       </div>

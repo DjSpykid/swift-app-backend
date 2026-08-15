@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { isAdminSession } from "@/lib/adminAuth";
 import { listUsers } from "@/lib/adminData";
-import { AdminShell, naira } from "../AdminShell";
+import { AdminShell, Stat, naira } from "../AdminShell";
 
 export const dynamic = "force-dynamic";
 
@@ -22,26 +22,27 @@ export default async function AdminUsersPage({
       title="Users"
       subtitle="Every customer, with the balance derived from their ledger. Search by name, email or account number."
     >
+      <div className="stats">
+        <Stat label={q ? "Matching users" : "Total users"} value={users.length} />
+        <Stat label="Combined balance" value={naira(users.reduce((sum, u) => sum + u.balanceInKobo, 0))} tone="ok" />
+        <Stat label="Without an account" value={users.filter((u) => !u.accountNumber).length} />
+      </div>
+
       <form className="card row" method="get">
-        <div style={{ flex: "1 1 320px" }}>
+        <div className="grow field">
           <label htmlFor="q">Search</label>
           <input
             id="q"
             name="q"
             defaultValue={q ?? ""}
             placeholder="email, name or account number"
-            style={{ width: "100%" }}
           />
         </div>
-        <div style={{ flex: "0 0 auto" }}>
-          <button type="submit">Search</button>
-        </div>
+        <button type="submit">Search</button>
         {q ? (
-          <div style={{ flex: "0 0 auto" }}>
-            <Link href="/admin/users">
-              <button className="ghost" type="button">Clear</button>
-            </Link>
-          </div>
+          <Link href="/admin/users">
+            <button className="ghost" type="button">Clear</button>
+          </Link>
         ) : null}
       </form>
 
@@ -50,7 +51,6 @@ export default async function AdminUsersPage({
           <thead>
             <tr>
               <th>Name</th>
-              <th>Email</th>
               <th>Phone</th>
               <th>Account</th>
               <th className="num">Balance</th>
@@ -61,22 +61,25 @@ export default async function AdminUsersPage({
           <tbody>
             {users.length === 0 ? (
               <tr>
-                <td colSpan={7} className="empty">
-                  {q ? `No users match “${q}”.` : "No users yet."}
+                <td colSpan={6} className="empty">
+                  <strong>{q ? `No users match “${q}”` : "No users yet"}</strong>
+                  {q ? "Try an email, a full name, or a 10-digit account number." : "They'll appear here after the first signup."}
                 </td>
               </tr>
             ) : (
               users.map((user) => (
                 <tr key={user.id}>
-                  <td>{user.fullName}</td>
-                  <td>{user.email}</td>
+                  <td>
+                    {user.fullName}
+                    <span className="secondary">{user.email}</span>
+                  </td>
                   <td className="mono">{user.phone ?? "—"}</td>
-                  <td className="mono">{user.accountNumber ?? "—"}</td>
+                  <td className="mono">{user.accountNumber ?? <span className="pill warn">none</span>}</td>
                   <td className="num">{naira(user.balanceInKobo)}</td>
                   <td>{new Date(user.createdAt).toLocaleDateString("en-NG")}</td>
                   <td>
                     <Link href={`/admin/terminal?userId=${user.id}`}>
-                      <button className="ghost" type="button">Terminal</button>
+                      <button className="ghost small" type="button">Terminal →</button>
                     </Link>
                   </td>
                 </tr>

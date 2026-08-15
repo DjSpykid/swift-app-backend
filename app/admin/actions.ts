@@ -14,6 +14,14 @@ import {
   cardPaymentNotification,
   topupNotification,
 } from "@/lib/notifications";
+import { BANKS, invalidateBankLogoCache } from "@/lib/banks";
+import {
+  ALLOWED_LOGO_TYPES,
+  MAX_LOGO_BYTES,
+  destroyBankLogo,
+  uploadBankLogo,
+} from "@/lib/cloudinary";
+import { BankLogo } from "@/models/BankLogo";
 import { Card, CARD_STATUS_TRANSITIONS, type CardStatus } from "@/models/Card";
 import { Account } from "@/models/Account";
 import { Dispute } from "@/models/Dispute";
@@ -184,4 +192,78 @@ export async function creditAccount(formData: FormData): Promise<void> {
   revalidatePath("/admin/topups");
   revalidatePath("/admin/users");
   redirect(`/admin/topups?ok=Credited+${amountInKobo}`);
+}
+
+// ---------------------------------------------------------------------------
+// Bank logos
+// ---------------------------------------------------------------------------
+
+/**
+ * Uploads a bank's logo and makes it live for customers immediately.
+ *
+ * The URL is stored on a `BankLogo` row rather than derived from
+ * `BANK_LOGO_BASE_URL`, because a derived URL only changes on a redeploy —
+ * which would make "upload a logo" an engineering task rather than an ops one.
+ */
+export async function uploadBankLogoAction(formData: FormData): Promise<void> {
+  await assertAdmin();
+
+  const slug = String(formData.get("slug") ?? "");
+  const bank = BANKS.find((b) => b.slug === slug);
+  if (!bank) redirect("/admin/banks?error=Unknown+bank");
+
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) {
+    redirect("/admin/banks?error=Choose+an+image+for+" + encodeURIComponent(bank.name));
+  }
+
+  if (!(ALLOWED_LOGO_TYPES as readonly string[]).includes(file.type)) {
+    redirect("/admin/banks?error=" + encodeURIComponent(`${file.type || "That file"} isn't a PNG, JPEG, WebP or SVG`));
+  }
+
+  if (file.size > MAX_LOGO_BYTES) {
+    redirect("/admin/banks?error=" + encodeURIComponent("That image is over 2MB"));
+  }
+
+  let url: string;
+  try {
+    const bytes = Buffer.from(await file.arrayBuffer());
+    ({ url } = await uploadBankLogo(bytes, slug));
+  } catch (err) {
+    console.error("[admin] bank logo upload failed:", err);
+    redirect("/admin/banks?error=" + encodeURIComponent("Upload failed — check the Cloudinary keys"));
+  }
+
+  await connectDB();
+  await BankLogo.updateOne(
+    { slug },
+    { $set: { url, publicId: `swiftbank/banks/${slug}` } },
+    { upsert: true }
+  );
+
+  // Customers see it on their very next request, not whenever the cache expires.
+  invalidateBankLogoCache();
+
+  revalidatePath("/admin/banks");
+  redirect("/admin/banks?ok=" + encodeURIComponent(`${bank.name} logo updated`));
+}
+
+export async function removeBankLogoAction(formData: FormData): Promise<void> {
+  await assertAdmin();
+
+  const slug = String(formData.get("slug") ?? "");
+  const bank = BANKS.find((b) => b.slug === slug);
+  if (!bank) redirect("/admin/banks?error=Unknown+bank");
+
+  await connectDB();
+  const existing = await BankLogo.findOne({ slug });
+
+  if (existing) {
+    await destroyBankLogo(existing.publicId);
+    await BankLogo.deleteOne({ _id: existing._id });
+    invalidateBankLogoCache();
+  }
+
+  revalidatePath("/admin/banks");
+  redirect("/admin/banks?ok=" + encodeURIComponent(`${bank.name} logo removed`));
 }

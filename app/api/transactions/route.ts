@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { requireAuth } from "@/lib/auth";
 import { ensureAccount, publicTransaction } from "@/lib/ledger";
 import { settleDueEntries } from "@/lib/settlement";
+import { primeBankLogos } from "@/lib/banks";
 import { LEDGER_TYPES, LedgerEntry, type LedgerType } from "@/models/LedgerEntry";
 import { json, preflight, withErrorHandling } from "@/lib/http";
 
@@ -31,6 +32,9 @@ export const GET = withErrorHandling(async (req) => {
   // Apply anything that has come due before reading, so a transfer that settled
   // while the app was backgrounded doesn't still show as processing.
   await settleDueEntries(account._id, user._id);
+
+  // Once for the page — the row serialiser reads logos synchronously.
+  await primeBankLogos();
 
   const url = new URL(req.url);
   const requested = Number(url.searchParams.get("limit"));
