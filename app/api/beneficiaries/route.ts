@@ -2,7 +2,8 @@ import { requireAuth } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
 import { beneficiarySchema } from "@/lib/validation";
 import { Beneficiary, publicBeneficiary } from "@/models/Beneficiary";
-import { findBank, findBankByName, primeBankLogos } from "@/lib/banks";
+import { findBank, findBankByName, primeBankLogos, SWIFTBANK_CODE } from "@/lib/banks";
+import { findInternalAccount } from "@/lib/transfers";
 import { ApiError, json, parseBody, preflight, withErrorHandling } from "@/lib/http";
 
 export const runtime = "nodejs";
@@ -16,7 +17,11 @@ export const GET = withErrorHandling(async (req) => {
 
   await primeBankLogos();
 
-  const rows = await Beneficiary.find({ userId: user._id }).sort({ lastUsedAt: -1 });
+  // One extra query for the whole list, and the photo is always their current
+  // one rather than a copy taken when they were first saved.
+  const rows = await Beneficiary.find({ userId: user._id })
+    .sort({ lastUsedAt: -1 })
+    .populate("counterpartyUserId", "avatarUrl");
 
   return json(
     { beneficiaries: rows.map(publicBeneficiary) },
@@ -47,14 +52,25 @@ export const POST = withErrorHandling(async (req) => {
    * them rather than erroring. Re-adding a known recipient is a normal thing to
    * do, not a mistake worth an error message.
    */
+  // A saved recipient who banks here gets linked, so the row shows their face.
+  const internal = await findInternalAccount(accountNumber);
+  const counterpartyUserId = bank.code === SWIFTBANK_CODE && internal ? internal.userId : undefined;
+
   const beneficiary = await Beneficiary.findOneAndUpdate(
     { userId: user._id, accountNumber, bankName: bank.name },
     {
-      $set: { name, bankCode: bank.code, lastUsedAt: new Date() },
+      $set: {
+        name,
+        bankCode: bank.code,
+        lastUsedAt: new Date(),
+        ...(counterpartyUserId ? { counterpartyUserId } : {}),
+      },
       $setOnInsert: { userId: user._id, accountNumber, bankName: bank.name },
     },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
+
+  await beneficiary!.populate("counterpartyUserId", "avatarUrl");
 
   return json(
     { beneficiary: publicBeneficiary(beneficiary!) },

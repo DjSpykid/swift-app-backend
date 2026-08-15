@@ -100,14 +100,17 @@ export const POST = withErrorHandling(async (req) => {
   // The recipient's name is resolved here, not taken from the request — the
   // name on the receipt has to be the one the server vouched for.
   let recipientName: string;
-  let recipientAvatarUrl: string | null = null;
   let recipientUserId: (typeof user)["_id"] | undefined;
+  // Held only to fill in this one response. It is NOT written to the ledger —
+  // the entry stores `counterpartyUserId`, and every later read resolves the
+  // photo through that so it's always current.
+  let recipientAvatarUrl: string | null = null;
 
   if (recipientAccount) {
     const owner = await User.findById(recipientAccount.userId);
     recipientName = (owner?.fullName ?? "SwiftBank user").toUpperCase();
-    recipientAvatarUrl = owner?.avatarUrl ?? null;
     recipientUserId = owner?._id;
+    recipientAvatarUrl = owner?.avatarUrl ?? null;
   } else {
     recipientName = resolveExternalName(body.accountNumber, body.bankCode);
   }
@@ -146,10 +149,12 @@ export const POST = withErrorHandling(async (req) => {
     body.accountNumber,
     bank.name,
     bank.code,
-    recipientAvatarUrl
+    recipientUserId
   );
 
   return json(
+    // The photo is passed through here so the confirmation screen has it
+    // immediately, without a second request.
     { transaction: publicTransactionDetail(entry, feeInKobo, recipientAvatarUrl) },
     { status: 201, origin }
   );

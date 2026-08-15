@@ -19,7 +19,9 @@
     "phones:backfill": "node --env-file=.env.local scripts/backfill-phones.mjs",
     "smoke:phones": "node --env-file=.env.local scripts/smoke-phones.mjs",
     "smoke:avatar": "node --env-file=.env.local scripts/smoke-avatar.mjs",
-    "smoke:banklogos": "node --env-file=.env.local scripts/smoke-banklogos.mjs"
+    "smoke:banklogos": "node --env-file=.env.local scripts/smoke-banklogos.mjs",
+    "counterparties:backfill": "node --env-file=.env.local scripts/backfill-counterparties.mjs",
+    "smoke:avatars": "node --env-file=.env.local scripts/smoke-avatars-counterparty.mjs"
   },
   "keywords": [],
   "author": "",

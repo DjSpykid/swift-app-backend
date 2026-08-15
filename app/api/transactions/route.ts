@@ -113,9 +113,18 @@ export const GET = withErrorHandling(async (req) => {
   }
 
   // Fetch one extra to learn whether another page exists without a second query.
+  /**
+   * `populate` resolves every counterparty photo in ONE extra query for the
+   * page, not one per row — Mongoose batches the ids into a single `$in`.
+   *
+   * Only `avatarUrl` is selected: the row already carries the counterparty's
+   * name, frozen at transfer time, and re-reading their current name here would
+   * silently rewrite old receipts when someone changes it.
+   */
   const rows = await LedgerEntry.find({ $and: conditions })
     .sort({ occurredAt: -1, _id: -1 })
-    .limit(limit + 1);
+    .limit(limit + 1)
+    .populate("counterpartyUserId", "avatarUrl");
 
   const hasMore = rows.length > limit;
   const page = hasMore ? rows.slice(0, limit) : rows;

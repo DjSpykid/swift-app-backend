@@ -137,6 +137,9 @@ export async function postDebitWithFee(params: DebitParams): Promise<LedgerEntry
             counterpartyAccountNumber: params.counterpartyAccountNumber,
             counterpartyBankName: params.counterpartyBankName,
             counterpartyBankCode: params.counterpartyBankCode,
+            // The recipient, when they bank here. Undefined for external
+            // transfers and for bills, which have no person on the other side.
+            counterpartyUserId: params.creditUserId,
             category: categoryForType(params.type),
             cardId: params.cardId,
             reference: generateReference(),
@@ -182,6 +185,8 @@ export async function postDebitWithFee(params: DebitParams): Promise<LedgerEntry
               amountInKobo: params.amountInKobo,
               type: params.type,
               counterpartyName: params.creditCounterpartyName ?? "Transfer received",
+              // On the recipient's copy the counterparty is the SENDER.
+              counterpartyUserId: params.userId,
               category: categoryForType(params.type),
               counterpartyBankName: params.counterpartyBankName,
               counterpartyBankCode: params.counterpartyBankCode,
@@ -271,7 +276,7 @@ export async function upsertBeneficiary(
   accountNumber: string,
   bankName: string,
   bankCode: string,
-  avatarUrl?: string | null
+  counterpartyUserId?: mongoose.Types.ObjectId
 ): Promise<void> {
   try {
     await Beneficiary.updateOne(
@@ -281,7 +286,9 @@ export async function upsertBeneficiary(
           name,
           bankCode,
           lastUsedAt: new Date(),
-          ...(avatarUrl !== undefined ? { avatarUrl } : {}),
+          // The id, never the photo — so the list always shows their current
+          // picture rather than the one they had when you first paid them.
+          ...(counterpartyUserId ? { counterpartyUserId } : {}),
         },
         $setOnInsert: { userId, accountNumber, bankName },
       },

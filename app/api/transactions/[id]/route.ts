@@ -4,8 +4,7 @@ import { ensureAccount, publicTransactionDetail } from "@/lib/ledger";
 import { settleDueEntries } from "@/lib/settlement";
 import { primeBankLogos } from "@/lib/banks";
 import { LedgerEntry } from "@/models/LedgerEntry";
-import { findFeeFor, findInternalAccount } from "@/lib/transfers";
-import { User } from "@/models/User";
+import { findFeeFor } from "@/lib/transfers";
 import { ApiError, json, preflight, withErrorHandling } from "@/lib/http";
 
 export const runtime = "nodejs";
@@ -33,7 +32,10 @@ export const GET = withErrorHandling<Ctx>(async (req, ctx) => {
 
   // Scoped to the caller's account, so an id from someone else's ledger reads
   // as "not found" rather than leaking that it exists.
-  const entry = await LedgerEntry.findOne({ _id: id, accountId: account._id });
+  const entry = await LedgerEntry.findOne({ _id: id, accountId: account._id }).populate(
+    "counterpartyUserId",
+    "avatarUrl"
+  );
   if (!entry) {
     throw new ApiError(NOT_FOUND, 404, "TRANSACTION_NOT_FOUND");
   }
@@ -41,30 +43,13 @@ export const GET = withErrorHandling<Ctx>(async (req, ctx) => {
   const fee = await findFeeFor(entry._id);
 
   /**
-   * The counterparty's photo, when they bank here.
-   *
-   * Resolved at read time rather than copied onto the entry, so a receipt shows
-   * the person's current picture. That's the opposite of the rule for their
-   * *name*, which is frozen onto the entry — a name is what the server vouched
-   * for when the money moved, a photo is just decoration.
+   * The counterparty's photo comes from the populated `counterpartyUserId`
+   * above — a stored link written at transfer time, not a lookup by account
+   * number. Account numbers can be reassigned, so resolving one on read could
+   * eventually put a stranger's face on an old receipt.
    */
-  let counterpartyAvatarUrl: string | null = null;
-  if (entry.counterpartyAccountNumber) {
-    const other = await findInternalAccount(entry.counterpartyAccountNumber);
-    if (other) {
-      const owner = await User.findById(other.userId);
-      counterpartyAvatarUrl = owner?.avatarUrl ?? null;
-    }
-  }
-
   return json(
-    {
-      transaction: publicTransactionDetail(
-        entry,
-        fee?.amountInKobo ?? 0,
-        counterpartyAvatarUrl
-      ),
-    },
+    { transaction: publicTransactionDetail(entry, fee?.amountInKobo ?? 0) },
     { origin: req.headers.get("origin") }
   );
 });

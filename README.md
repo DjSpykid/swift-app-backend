@@ -59,6 +59,7 @@ npm run smoke:cards     # 105 checks — cards, statistics, disputes, admin
 npm run smoke:phones    #  19 checks — the phone backfill migration
 npm run smoke:avatar    #  14 checks — Cloudinary avatar upload (live keys)
 npm run smoke:banklogos #  20 checks — admin logo upload reaching the app
+npm run smoke:avatars   #  25 checks — counterparty photos on transactions
 ```
 
 `smoke:cards` also needs `CARD_ENCRYPTION_KEY` and `ADMIN_TOKEN`. Each suite
@@ -298,6 +299,45 @@ Each row carries `fee`, `narration`, `counterpartyBankName`,
 `counterpartyBankCode` and `counterpartyLogoUrl` — enough to render the bank's
 logo on the row without a second request. Fees are fetched in one query for the
 whole page, not one per row.
+
+### `avatarUrl` — whose face goes on a row
+
+A row shows a **person's photo** only when the counterparty is another SwiftBank
+user. Everything else is `null`, and the client falls back to the bank logo or a
+category icon:
+
+| Transaction | `avatarUrl` | The app shows |
+| --- | --- | --- |
+| Transfer to/from a SwiftBank user | Their current photo | The person |
+| Transfer to GTBank, Opay, … | `null` | The bank logo |
+| Airtime, data, electricity, card | `null` | A category icon |
+| Fee, top-up | `null` | A category icon |
+
+**The link is stored at write time, the photo is read at read time.** An internal
+transfer writes `counterpartyUserId` onto the ledger entry — the id, never the
+URL — and reads resolve the photo through it with
+`.populate("counterpartyUserId", "avatarUrl")`.
+
+Both halves of that matter:
+
+- **Storing the id** avoids a lookup per row, and survives account-number reuse.
+  Resolving by account number on read means an old receipt could eventually show
+  a different person's face.
+- **Reading the photo live** means someone who changes their profile picture
+  changes it everywhere at once, including on receipts from last year. A copied
+  URL would freeze their old face into every list that saved them.
+
+Note the deliberate asymmetry with the counterparty's **name**, which *is* frozen
+onto the entry: a name is what the server vouched for when the money moved, a
+photo is only decoration.
+
+`populate` costs one extra query for the whole page — Mongoose batches the ids
+into a single `$in` — and selects `avatarUrl` alone, so no email or hash can
+leak through the join.
+
+Rows written before the field existed are linked by
+`npm run counterparties:backfill`, which resolves by account number once and
+writes a permanent id.
 
 ### `GET /api/transactions/:id`
 

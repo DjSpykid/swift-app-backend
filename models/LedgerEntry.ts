@@ -92,6 +92,18 @@ const ledgerEntrySchema = new Schema(
      * and a row written years ago must still find its image.
      */
     counterpartyBankCode: { type: String },
+    /**
+     * The other person, when they also bank here. Set ONLY for SwiftBank ↔
+     * SwiftBank movements — an external transfer has no user to point at.
+     *
+     * Written at transfer time rather than resolved from the account number on
+     * read, for two reasons: a lookup per row is a query per row, and account
+     * numbers can be reassigned, so a receipt from years ago could silently
+     * start showing a different person's face.
+     *
+     * The id is stored, never the photo — see `publicTransaction`.
+     */
+    counterpartyUserId: { type: Schema.Types.ObjectId, ref: "User" },
     reference: { type: String, required: true, unique: true },
     status: { type: String, required: true, enum: LEDGER_STATUSES, default: "successful" },
     narration: { type: String },

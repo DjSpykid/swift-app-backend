@@ -15,8 +15,13 @@ const beneficiarySchema = new Schema(
      * response.
      */
     bankCode: { type: String, trim: true },
-    /** Kept so the transaction row and the recipient list show the same face. */
-    avatarUrl: { type: String },
+    /**
+     * The recipient's SwiftBank user, when they have one. The photo itself is
+     * NEVER stored here — it's read through this reference on every request, so
+     * someone who changes their profile picture changes it everywhere at once.
+     * A copied URL would freeze their old face into every list that saved them.
+     */
+    counterpartyUserId: { type: Schema.Types.ObjectId, ref: "User" },
     // The list's sort key, so people you paid recently rise to the top.
     lastUsedAt: { type: Date, required: true, default: Date.now },
   },
@@ -34,6 +39,14 @@ export const Beneficiary: Model<BeneficiaryDoc> =
   (mongoose.models.Beneficiary as Model<BeneficiaryDoc>) ||
   mongoose.model<BeneficiaryDoc>("Beneficiary", beneficiarySchema);
 
+/** A populated `counterpartyUserId`, when the query asked for one. */
+type MaybePopulated = { avatarUrl?: string | null } | mongoose.Types.ObjectId | null | undefined;
+
+function avatarOf(ref: MaybePopulated): string | null {
+  if (!ref || ref instanceof mongoose.Types.ObjectId) return null;
+  return (ref as { avatarUrl?: string | null }).avatarUrl ?? null;
+}
+
 export function publicBeneficiary(b: BeneficiaryDoc) {
   // Rows saved before `bankCode` existed resolve it from the stored name. The
   // alternative — returning "" — is what made a wrong PIN surface as "please
@@ -47,7 +60,8 @@ export function publicBeneficiary(b: BeneficiaryDoc) {
     bankName: b.bankName,
     bankCode,
     bankLogoUrl: logoUrlForCode(bankCode),
-    avatarUrl: b.avatarUrl ?? null,
+    // Resolved live from the linked user, so it's always their current photo.
+    avatarUrl: avatarOf(b.counterpartyUserId as MaybePopulated),
     lastUsedAt: b.lastUsedAt.toISOString(),
   };
 }

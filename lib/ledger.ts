@@ -105,11 +105,30 @@ export async function getBalance(accountId: mongoose.Types.ObjectId, session?: C
 }
 
 /**
+ * The counterparty's photo, read through a populated `counterpartyUserId`.
+ *
+ * Resolved live on every request rather than copied onto the entry at transfer
+ * time: someone who changes their profile picture should change it everywhere,
+ * including on receipts from last year. That's the opposite rule to their
+ * *name*, which IS frozen onto the entry — the name is what the server vouched
+ * for when the money moved, the photo is only decoration.
+ *
+ * Returns null when the query didn't populate, or when there's no counterparty
+ * user at all — an external bank, a fee, a bill. Those are the cases where the
+ * app falls back to the bank logo or a category icon.
+ */
+function populatedAvatar(entry: LedgerEntryDoc): string | null {
+  const ref = entry.counterpartyUserId as unknown;
+  if (!ref || ref instanceof mongoose.Types.ObjectId) return null;
+  return (ref as { avatarUrl?: string | null }).avatarUrl ?? null;
+}
+
+/**
  * The list shape the mobile client renders.
  *
- * `feeInKobo` and `counterpartyAvatarUrl` are passed in rather than looked up
- * here: both need a second collection, and doing that per row would be a query
- * per transaction. The callers batch them for the whole page instead.
+ * `feeInKobo` is passed in rather than looked up here: it needs a second
+ * collection, and doing that per row would be a query per transaction. The
+ * callers batch it for the whole page instead.
  */
 export function publicTransaction(
   entry: LedgerEntryDoc,
@@ -135,8 +154,9 @@ export function publicTransaction(
     counterpartyBankCode: entry.counterpartyBankCode ?? null,
     counterpartyLogoUrl: logoUrlForCode(entry.counterpartyBankCode),
     // The counterparty's own photo, when they're a SwiftBank user. Distinct
-    // from the bank logo: one is a person, the other is an institution.
-    avatarUrl: extras.counterpartyAvatarUrl ?? null,
+    // from the bank logo: one is a person, the other is an institution, and a
+    // row never has both.
+    avatarUrl: populatedAvatar(entry) ?? extras.counterpartyAvatarUrl ?? null,
   };
 }
 
